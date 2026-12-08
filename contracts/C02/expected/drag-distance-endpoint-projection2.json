@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "point": [
+      -7.893522173763263,
+      -6.139406135149205
+    ],
+    "anchor_ok": true
+  },
+  "absolute_tolerance": {
+    "point": 1e-06
+  },
+  "default": "exact"
+}

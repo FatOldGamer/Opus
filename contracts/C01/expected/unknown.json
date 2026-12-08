@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "error/code": "parameter.unknown",
+    "error/parameters/name": "b"
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

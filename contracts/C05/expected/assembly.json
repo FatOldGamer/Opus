@@ -1,0 +1,10 @@
+{
+  "fields": {
+    "coarse": 10110,
+    "fine": 10,
+    "reverse": 10,
+    "parity": true
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

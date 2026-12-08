@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "preserved": true,
+    "error": "storage.interrupted"
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

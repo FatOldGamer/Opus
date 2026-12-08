@@ -1,0 +1,11 @@
+[package]
+name = "opus-owner-ffi"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+opus-owner-core = { path = "../core" }

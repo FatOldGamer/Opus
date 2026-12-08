@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "rank": 0,
+    "dof": 4
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

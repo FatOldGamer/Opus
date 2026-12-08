@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "values/a/value": 25.4,
+    "values/a/unit": "length",
+    "values/b/value": 45.4,
+    "values/r/value": 1.7874015748031495,
+    "values/r/unit": ""
+  },
+  "absolute_tolerance": {
+    "values/a/value": 1e-12,
+    "values/b/value": 1e-12,
+    "values/r/value": 1e-12
+  },
+  "default": "exact"
+}

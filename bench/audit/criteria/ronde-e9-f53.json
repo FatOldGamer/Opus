@@ -1,0 +1,82 @@
+{
+  "protocol": {
+    "paired_blocks": true,
+    "seed": 1729,
+    "bootstrap_repetitions": 5000,
+    "confidence_level": 0.95,
+    "min_offers_for_p95": 20,
+    "require_clean_commit": true,
+    "canary_period_ns": 1000000,
+    "canary_late_above_ns": 3000000,
+    "canary_flag_above_block_fraction": 0.02,
+    "count_only_exercised_scenarios": true,
+    "record_unexercised_separately": true,
+    "record_failure_class_and_message": true,
+    "detector_requires_injected_positive_control": true,
+    "validate_counter_semantics_before_treating_as_work": true
+  },
+  "e9": {
+    "case_families": ["small", "plate150", "phase50_heaviest20"],
+    "heavy_models": 20,
+    "include_nist_14_shell": true,
+    "default_deadline_ms": 25,
+    "deadline_same_for_all_models": true,
+    "timer_resolution_below_ms": 1,
+    "p99_signal_to_stop_above_deadline_ms": 3,
+    "stop_at_generation_revoked_and_slot_reusable": true,
+    "warm_reserve_p95_ms": 50,
+    "warm_reserve_max_ms": 100,
+    "report_cold_share_and_time": true,
+    "report_soft_and_hard_separately": true,
+    "report_restart_count_and_cost_by_family": true,
+    "report_reserve_depth_and_startup_stages": true,
+    "startup_stages": ["process", "interpreter", "ocp_import", "occt_init", "helper", "self_test"],
+    "explain_old_worker_stop_to_exit": true,
+    "late_result_injection": true,
+    "stock_parity_cases": 48,
+    "max_partial_publications": 0,
+    "canary_endurance_samples": 1000000,
+    "recover_e8_receipt_from_existing_raw": true
+  },
+  "d8": {
+    "exercised_trials_per_scenario": 100,
+    "max_untyped_errors": 0,
+    "both_windows_refusals_required_for_concurrent_trial": true,
+    "allocation_barrier_required": true,
+    "ordinary_path_max_windows_refusals": 0,
+    "keep_os_limit_as_fallback": true,
+    "c_probe_step_mib": 1,
+    "record_failed_followup_class_and_message": true,
+    "balanced_qualifies_by_workload_and_width_or_is_removed": true
+  },
+  "phase52": {
+    "min_challenge_trials_per_operation": 368,
+    "challenge_classes": ["tangent", "unknown"],
+    "historical_unknown_edges": 83,
+    "min_mechanical_parts": 100,
+    "min_independent_families_or_sources": 20,
+    "require_licence_per_file": true,
+    "cluster_intervals_by_family": true,
+    "native_crash_regressions": 2,
+    "legacy_allied_signal_transfer_failures": 19,
+    "no_improvement_thresholds_yet": true
+  },
+  "c8": {
+    "local_lane_counts": [1, 2, 4, 6, 7, 8],
+    "min_clean_blocks_at_one_and_eight": 10,
+    "occt_lanes_in_mixed_arms": 4,
+    "competing_lanes_in_mixed_arms": 4,
+    "mixed_arms": ["memory_bandwidth", "compute"],
+    "report_lane_time_and_intervals": true,
+    "pmu_sources": ["TotalCycles", "InstructionRetired", "CacheMisses"],
+    "etw_requires_authorized_elevation": true,
+    "rent": false
+  },
+  "phase53": {
+    "after_phase52": true,
+    "island_counts": [1, 10, 100, 1000],
+    "scenarios": ["grid", "drag", "conflict"],
+    "drag_invariants": ["minimal_displacement", "constraints_preserved", "branch_preserved"],
+    "measured_before_solver_changes": true
+  }
+}

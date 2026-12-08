@@ -1,0 +1,9 @@
+{
+  "series": 2,
+  "mutations": [
+    "resize",
+    "shift_alias",
+    "split_edge",
+    "close_or_open_revolution"
+  ]
+}

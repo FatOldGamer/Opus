@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "classification": "clearance",
+    "distance": 0.1,
+    "volume": 0,
+    "pairs": 1
+  },
+  "absolute_tolerance": {
+    "distance": 1e-07,
+    "volume": 1e-07
+  },
+  "default": "exact"
+}

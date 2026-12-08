@@ -1,0 +1,27 @@
+{
+  "fields": {
+    "outcomes": [
+      "committed",
+      "cancelled",
+      "geometry_error",
+      "superseded",
+      "committed"
+    ],
+    "widths": [
+      42,
+      42,
+      42,
+      42,
+      52
+    ],
+    "revisions": [
+      1,
+      1,
+      1,
+      1,
+      2
+    ]
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

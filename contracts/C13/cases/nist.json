@@ -1,0 +1,12 @@
+{
+  "source": "nist.step",
+  "sha256": "1b952e4b0c2ba0b8e7f73a2c5a858a7de60b6674369e3fe702b7f2da36a430c8",
+  "operations": [
+    "import",
+    "cut",
+    "fillet",
+    "chamfer"
+  ],
+  "edge_index": 1,
+  "radius_mm": 0.1
+}

@@ -1,0 +1,47 @@
+{
+  "id": "fixed-horizontal-length",
+  "points": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      9,
+      0.1
+    ]
+  },
+  "lines": {
+    "AB": [
+      "A",
+      "B"
+    ]
+  },
+  "constraints": [
+    [
+      "a",
+      "fix",
+      [
+        "A"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      "h",
+      "horizontal",
+      [
+        "AB"
+      ]
+    ],
+    [
+      "l",
+      "length",
+      [
+        "AB"
+      ],
+      10
+    ]
+  ]
+}

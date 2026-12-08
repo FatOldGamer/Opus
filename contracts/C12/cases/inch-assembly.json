@@ -1,0 +1,23 @@
+{
+  "units": "inch",
+  "cylinder": [
+    4,
+    12
+  ],
+  "block": [
+    20,
+    10,
+    5
+  ],
+  "pmi_diameter": 8,
+  "color": [
+    0.2,
+    0.4,
+    0.6
+  ],
+  "translation": [
+    25.4,
+    0,
+    0
+  ]
+}

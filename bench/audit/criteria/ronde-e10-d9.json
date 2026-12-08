@@ -1,0 +1,47 @@
+{
+  "protocol": {
+    "paired_blocks": true,
+    "seed": 1729,
+    "bootstrap_repetitions": 5000,
+    "confidence_level": 0.95,
+    "min_offers_for_p95": 20,
+    "require_clean_commit": true,
+    "canary_period_ns": 1000000,
+    "canary_late_above_ns": 3000000,
+    "canary_flag_above_block_fraction": 0.02
+  },
+  "e10": {
+    "case_families": ["small", "plate150", "phase50_heaviest20"],
+    "cadences_ms": [100, 250, 500, 1000],
+    "reserve_depths": [1, 2, 3, 4],
+    "offers_per_cell": 32,
+    "heavy_models": 20,
+    "parity_cases": 48,
+    "max_partial_publications": 0,
+    "max_untyped_errors": 0,
+    "max_normal_windows_refusals": 0,
+    "max_wait_with_ready_reserve": 0,
+    "warm_p95_ms": 50,
+    "warm_max_ms": 100,
+    "ordinary_start_without_environment_overrides": true,
+    "reserve_idle_affinity_has_no_dedicated_core": true,
+    "report_all_no_reserve_cases_with_latency": true,
+    "c7_workers": 8,
+    "c7_jobs_per_batch": 48,
+    "c7_paired_blocks": 30,
+    "c7_depths": [1, 4],
+    "c7_relative_upper_bound_versus_aa": true,
+    "ocp_import_paired_blocks": 21,
+    "force_commit_refusal_during_occt": true
+  },
+  "d9": {
+    "require_e10_ordinary_route_qualification": true,
+    "min_evaluations": 200,
+    "case_families": ["small", "plate150", "phase50_heaviest20", "voron"],
+    "heavy_models": 20,
+    "min_voron_parts": 50,
+    "buffer_mib": 8,
+    "max_normal_windows_refusals": 0,
+    "report_unnecessary_waits": true
+  }
+}

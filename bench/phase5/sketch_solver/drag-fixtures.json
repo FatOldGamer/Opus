@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "length_unit": "mm",
+  "absolute_tolerance_mm": 1e-6,
+  "cases": [
+    {
+      "id": "distance-endpoint-projection",
+      "meaning": "Drag an endpoint with the other endpoint fixed and a constant length.",
+      "pointer_offsets": [[-4, 9], [-15, 11], [-19, -7], [-8, -14], [6, 9]],
+      "source": {"A": [0, 0], "B": [10, 0], "length": 10},
+      "oracle": "Closest point on the fixed-radius circle, 10 * target / |target|. A remains fixed."
+    },
+    {
+      "id": "tangent-circle-stays-on-accepted-side",
+      "meaning": "Drag a circle on a fixed straight line while preserving the previous side branch.",
+      "pointer_offsets": [[3, 5], [6, -7], [-4, -4], [-7, 3], [3, -9]],
+      "source": {"A": [0, 0], "B": [10, 0], "O": [4, 2], "radius": 2},
+      "oracle": "The closest center to the pointer on the accepted tangent branch is (target.x, +2). The line and radius remain fixed."
+    }
+  ],
+  "missing_constraint_and_entity_coverage": [
+    "parallel", "perpendicular", "collinear", "concentric", "midpoint", "symmetry",
+    "point-on-curve", "explicit line-length equality workflow", "arcs", "splines",
+    "construction geometry", "persistent reference-dimension UI", "editor drag lifecycle"
+  ]
+}

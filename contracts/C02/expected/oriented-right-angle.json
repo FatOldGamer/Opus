@@ -1,0 +1,14 @@
+{
+  "fields": {
+    "rank": 6,
+    "dof": 0,
+    "positions_mm/C": [
+      0,
+      5
+    ]
+  },
+  "absolute_tolerance": {
+    "positions_mm/C": 1e-07
+  },
+  "default": "exact"
+}

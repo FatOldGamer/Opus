@@ -1,0 +1,77 @@
+{
+  "audit_sections": [
+    "Beoordeling van stap A7, B5, C4, D4 en E5",
+    "Van meetbank naar Inventor- en SolidWorks-niveau"
+  ],
+  "protocol": {
+    "paired_blocks": true,
+    "seed": 1729,
+    "bootstrap_repetitions": 5000,
+    "confidence_level": 0.95,
+    "aa_control_each_comparison": true,
+    "min_offers_for_p95": 20,
+    "canary_period_ns": 1000000,
+    "canary_late_above_ns": 5000000,
+    "must_report_with_and_without_late_blocks": true,
+    "require_clean_commit": true
+  },
+  "a8": {
+    "arms": ["eager", "fixed", "default_chain"],
+    "equal_edit_percentages": [0, 5, 25, 50, 100],
+    "fixtures": ["small", "plate150"],
+    "min_real_changed_edit_kinds": 4,
+    "initial_aa_blocks": 20,
+    "extended_aa_blocks": 40,
+    "aa_ci95_max_abs_percent": 3,
+    "max_joint_upper_ci95_regression_vs_best_percent": 2,
+    "min_new_reconvergence_kinds": 3,
+    "max_false_equal": 0,
+    "report_missed_cutoffs_by_kind": true
+  },
+  "b6": {
+    "max_terminal_next_median_us": 100,
+    "worker_roles": ["exact", "viewport", "assembly", "drawing"],
+    "allocator_requests": ["zuinig0", "snel0", "snel64", "snel96", "snel128"],
+    "probe_module_import_position": "last",
+    "recheck_after_native_imports": true,
+    "max_hot_path_exhaustions": 0,
+    "required_coverage": ["parts", "step_ap242_import", "step_ap242_export", "hlr", "tessellation", "vault", "revolve", "pattern", "fillet", "chamfer"],
+    "require_positive_dynamic_and_static_control": true
+  },
+  "c5": {
+    "jobs": 56,
+    "min_paired_blocks": 20,
+    "min_p50_improvement_percent": 5,
+    "max_ratio_ci95_upper_exclusive": 1,
+    "max_p95_regression_percent": 0,
+    "report_cycles_per_model_and_outliers": true,
+    "max_compound_ready_window_percent_each_block": 25,
+    "validation_cache_hit_percentages": [0, 25, 50, 100],
+    "validation_key_includes_loaded_executable_and_kernel_libraries": true,
+    "validation_deviation_tolerance_ratios": [0.1, 0.01, 0.001, 0.0001, 0.00001, 0.000001, 0.0000001],
+    "keep_stock_geometry_validation_unless_detection_parity": true
+  },
+  "d5": {
+    "roles": ["part", "worker"],
+    "fixtures": ["small", "plate150"],
+    "profiles": ["ucrt", "default", "purge0", "purge0_arena64"],
+    "offered_cell_requires_positive_gain_ci95_lower_or_lower_commit_than_ucrt": true,
+    "suppress_dominated_profiles": true,
+    "show_delta_time_and_commit_per_offered_configuration": true,
+    "real_plate150_limit_trials": 100,
+    "max_partial_publications": 0,
+    "require_recognized_resource_error_last_good_result_and_recovery_without_restart": true
+  },
+  "e6": {
+    "min_stock_parity_cases": 48,
+    "required_stock_parity_percent": 100,
+    "min_real_evaluations": 5000,
+    "memory_post_trim_ci95_bounds_mib_per_500": [-2, 2],
+    "max_upward_step_mib": 2,
+    "conditional_soak_if_ci95_lower_positive": 100000,
+    "cancellations_proportional_to_phase_time": true,
+    "max_cancel_p95_ms_including_validation": 50,
+    "require_pinned_occt_version_and_source_build_guard": true,
+    "production_integration_after_parity_and_memory_pass": true
+  }
+}

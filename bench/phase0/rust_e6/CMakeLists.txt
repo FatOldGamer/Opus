@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.24)
+project(opus_e6_kernel LANGUAGES CXX)
+set(OPUS_OCCT_WHEEL_SDK "" CACHE PATH "Headers and import libraries used by the Opus OCP wheel")
+set(OPUS_E6_VALIDATION "" CACHE PATH "Generated cancellation-instrumented OCCT validation sources")
+set(OPUS_E6_SOURCE "" CACHE PATH "Official pinned OCCT 8.0.1 BRepCheck source folder")
+set(OPUS_E6_PYTHON "" CACHE FILEPATH "Python executable for the generated source guard")
+if(NOT MSVC OR NOT EXISTS "${OPUS_OCCT_WHEEL_SDK}/include/Standard_Version.hxx")
+    message(FATAL_ERROR "Provide the x64 MSVC OCCT wheel SDK")
+endif()
+if(NOT EXISTS "${OPUS_E6_VALIDATION}/OpusE6Analyzer.cxx")
+    message(FATAL_ERROR "Generate the pinned OCCT validation sources with prepare_validation.py")
+endif()
+add_custom_target(check_e6_sources
+    COMMAND "${OPUS_E6_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/prepare_validation.py"
+        "${OPUS_E6_SOURCE}" "${OPUS_OCCT_WHEEL_SDK}" "${OPUS_E6_VALIDATION}" --check
+    VERBATIM)
+add_library(opus_e6_kernel SHARED kernel.cpp
+    "${OPUS_E6_VALIDATION}/OpusE6Analyzer.cxx" "${OPUS_E6_VALIDATION}/OpusE6Face.cxx")
+add_dependencies(opus_e6_kernel check_e6_sources)
+target_compile_features(opus_e6_kernel PRIVATE cxx_std_20)
+target_include_directories(opus_e6_kernel SYSTEM PRIVATE "${OPUS_OCCT_WHEEL_SDK}/include")
+target_include_directories(opus_e6_kernel PRIVATE "${OPUS_E6_VALIDATION}")
+foreach(toolkit TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKFillet)
+    target_link_libraries(opus_e6_kernel PRIVATE "${OPUS_OCCT_WHEEL_SDK}/lib/${toolkit}.lib")
+endforeach()

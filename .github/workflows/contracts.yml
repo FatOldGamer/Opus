@@ -1,0 +1,32 @@
+name: Opus contracts
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  legacy:
+    name: Contractsuite, afwijkingenregister en foutinjectie
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r legacy/phase0/requirements.txt
+      - name: Toets gewone en beschadigde uitvoer
+        shell: pwsh
+        run: |
+          $normal = Join-Path $env:RUNNER_TEMP normal.json
+          $fault = Join-Path $env:RUNNER_TEMP injected.json
+          python -B contracts/run.py --out $normal
+          if ($LASTEXITCODE -notin 0,1 -or !(Test-Path $normal)) { throw "Gewone arm afgebroken" }
+          python -B contracts/run.py --inject-volume-error --out $fault
+          if ($LASTEXITCODE -ne 1 -or !(Test-Path $fault)) { throw "Injectiearm onverwacht" }
+          python -B contracts/verify_legacy_report.py $normal $fault
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contracts-legacy
+          path: |
+            ${{ runner.temp }}/normal.json
+            ${{ runner.temp }}/injected.json

@@ -1,0 +1,14 @@
+{
+  "fields": {
+    "status": "inconsistent",
+    "conflict_ids": [
+      "ab",
+      "anchor",
+      "bc",
+      "end"
+    ],
+    "publish": false
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

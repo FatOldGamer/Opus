@@ -1,0 +1,33 @@
+{
+  "audit_docx_sha256": "01f0cadb5d54d99bf9a3f7735b3f83ea544f40491c20e328d07f557f35cce067",
+  "scenario": "drawing-120-exact-batch",
+  "action_safety_ceiling_ms": 1800000,
+  "ordered_arms": ["document", "sheets"],
+  "independent_session_blocks": 3,
+  "views": 120,
+  "sheets": 20,
+  "same_isolated_copy": true,
+  "seal_check": ["all originals and isolated copy before", "all originals and isolated copy after"],
+  "after_each_native_return": {
+    "read_only": true,
+    "include": ["all 120 view flags and identifiers", "annotations", "ready, pending and unknown"],
+    "after_ceiling": true,
+    "snapshot_at_first_safe_native_return_if_call_is_in_flight_at_ceiling": true,
+    "do_not_label_a_late_snapshot_as_state_at_the_ceiling": true
+  },
+  "host_conditions": {
+    "sample_period_s": 1,
+    "fields": ["total physical memory", "available physical memory", "pagefile usage", "pages input per second"],
+    "defender": ["real-time protection status", "configured exclusions if readable", "unavailable fields reported with reason"],
+    "requires_elevation": false,
+    "etw": false
+  },
+  "parity": {
+    "reuse_registered_120_view_contract": true,
+    "ratio_requires": ["completed Inventor and Opus updates", "registered output parity", "repetitions with interval"],
+    "no_ratio_for_censored_or_unmatched_runs": true,
+    "seed": 1729,
+    "bootstrap_resamples": 5000
+  },
+  "stop_new_wait_diagnosis_until_measured_wait_share_above": 0.25
+}

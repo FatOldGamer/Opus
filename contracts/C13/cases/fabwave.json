@@ -1,0 +1,12 @@
+{
+  "source": "fabwave.step",
+  "sha256": "f97b19857e90c86a80c87a21d8b1e27c496c65e5dec0342419e1cded237fbb3b",
+  "operations": [
+    "import",
+    "cut",
+    "fillet",
+    "chamfer"
+  ],
+  "edge_index": 1,
+  "radius_mm": 0.1
+}

@@ -1,0 +1,84 @@
+{
+  "fields": {
+    "full/volume": 1152451.0619901184,
+    "full/faces": 12,
+    "full/edges": 30,
+    "full/valid": true,
+    "full/holes": [
+      [
+        300.25,
+        20,
+        1.5
+      ],
+      [
+        300.25,
+        40,
+        1.5
+      ],
+      [
+        300.25,
+        60,
+        1.5
+      ],
+      [
+        900.75,
+        20,
+        1.5
+      ],
+      [
+        900.75,
+        40,
+        1.5
+      ],
+      [
+        900.75,
+        60,
+        1.5
+      ]
+    ],
+    "incremental/volume": 1152451.0619901184,
+    "incremental/faces": 12,
+    "incremental/edges": 30,
+    "incremental/valid": true,
+    "incremental/holes": [
+      [
+        300.25,
+        20,
+        1.5
+      ],
+      [
+        300.25,
+        40,
+        1.5
+      ],
+      [
+        300.25,
+        60,
+        1.5
+      ],
+      [
+        900.75,
+        20,
+        1.5
+      ],
+      [
+        900.75,
+        40,
+        1.5
+      ],
+      [
+        900.75,
+        60,
+        1.5
+      ]
+    ],
+    "same_measure": true
+  },
+  "absolute_tolerance": {
+    "full/volume": 1e-06,
+    "full/holes": 1e-07,
+    "incremental/volume": 1e-06,
+    "incremental/holes": 1e-07
+  },
+  "default": "exact"
+}

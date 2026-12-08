@@ -1,0 +1,35 @@
+{
+  "id": "duplicate-horizontal",
+  "points": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      10,
+      0
+    ]
+  },
+  "lines": {
+    "AB": [
+      "A",
+      "B"
+    ]
+  },
+  "constraints": [
+    [
+      "h1",
+      "horizontal",
+      [
+        "AB"
+      ]
+    ],
+    [
+      "h2",
+      "horizontal",
+      [
+        "AB"
+      ]
+    ]
+  ]
+}

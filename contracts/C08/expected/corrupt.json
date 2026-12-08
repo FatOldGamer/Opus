@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "preserved": true,
+    "error": "storage.checksum"
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

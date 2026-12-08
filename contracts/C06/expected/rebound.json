@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "status": "provenance changed",
+    "lengths": [
+      20
+    ]
+  },
+  "absolute_tolerance": {
+    "lengths": 1e-08
+  },
+  "default": "exact"
+}

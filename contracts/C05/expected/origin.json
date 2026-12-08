@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "equal": false,
+    "independent_differences": {
+      "reference": false,
+      "origin": true,
+      "history": false
+    }
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

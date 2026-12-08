@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "source_faces": 0,
+    "classified_operations": [
+      "import",
+      "cut",
+      "fillet",
+      "chamfer"
+    ]
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

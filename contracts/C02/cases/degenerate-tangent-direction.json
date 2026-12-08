@@ -1,0 +1,61 @@
+{
+  "id": "degenerate-tangent-direction",
+  "points": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      0,
+      0
+    ],
+    "O": [
+      0,
+      2
+    ]
+  },
+  "lines": {
+    "AB": [
+      "A",
+      "B"
+    ]
+  },
+  "circles": {
+    "C": [
+      "O",
+      2
+    ]
+  },
+  "constraints": [
+    [
+      "a",
+      "fix",
+      [
+        "A"
+      ]
+    ],
+    [
+      "b",
+      "fix",
+      [
+        "B"
+      ]
+    ],
+    [
+      "r",
+      "radius",
+      [
+        "C"
+      ],
+      2
+    ],
+    [
+      "t",
+      "tangent",
+      [
+        "AB",
+        "C"
+      ]
+    ]
+  ]
+}

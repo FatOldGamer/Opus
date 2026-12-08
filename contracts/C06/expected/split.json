@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "status": "ambiguous",
+    "lengths": [
+      12,
+      12
+    ]
+  },
+  "absolute_tolerance": {
+    "lengths": 1e-08
+  },
+  "default": "exact"
+}

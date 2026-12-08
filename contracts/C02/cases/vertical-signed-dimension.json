@@ -1,0 +1,48 @@
+{
+  "id": "vertical-signed-dimension",
+  "points": {
+    "A": [
+      2,
+      1
+    ],
+    "B": [
+      2.01,
+      -8
+    ]
+  },
+  "lines": {
+    "AB": [
+      "A",
+      "B"
+    ]
+  },
+  "constraints": [
+    [
+      "a",
+      "fix",
+      [
+        "A"
+      ],
+      [
+        2,
+        1
+      ]
+    ],
+    [
+      "v",
+      "vertical",
+      [
+        "AB"
+      ]
+    ],
+    [
+      "d",
+      "distance_y",
+      [
+        "A",
+        "B"
+      ],
+      -10
+    ]
+  ]
+}

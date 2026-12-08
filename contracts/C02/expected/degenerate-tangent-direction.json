@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "status": "undefined_direction",
+    "diagnostic_ids": [
+      "t"
+    ],
+    "publish": false
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

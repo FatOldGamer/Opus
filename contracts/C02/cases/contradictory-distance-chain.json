@@ -1,0 +1,52 @@
+{
+  "id": "contradictory-distance-chain",
+  "points": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      3,
+      0
+    ],
+    "C": [
+      6,
+      0
+    ]
+  },
+  "constraints": [
+    [
+      "anchor",
+      "fix",
+      [
+        "A"
+      ]
+    ],
+    [
+      "ab",
+      "distance_x",
+      [
+        "A",
+        "B"
+      ],
+      3
+    ],
+    [
+      "bc",
+      "distance_x",
+      [
+        "B",
+        "C"
+      ],
+      3
+    ],
+    [
+      "end",
+      "position_x",
+      [
+        "C"
+      ],
+      7
+    ]
+  ]
+}

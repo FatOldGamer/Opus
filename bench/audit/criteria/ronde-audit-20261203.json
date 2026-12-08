@@ -1,0 +1,80 @@
+{
+  "audit_docx_sha256": "e9cda4e29d60d1e53ed18f0aefeac359cc4fae25641c5f113c1be57c345f873f",
+  "formal_protocol": "audit/criteria/ronde-e10-d9.json",
+  "steps": {
+    "1": {
+      "matrix_repetitions": 3,
+      "sessions": "separate processes on the same host, identical code and ordinary route without environment overrides",
+      "offers_per_run": 1536,
+      "offers_per_cell": 32,
+      "by": ["run", "family", "cell"],
+      "metrics": ["no reserve at ingress share", "never started count", "longest never-started streak", "each streak last offer to first result", "started p95", "longest start"],
+      "report": ["between-run dispersion", "unfiltered and canary-filtered", "flagged share per cell"],
+      "comparison_rule": "A variant difference only counts beyond the spread of identical repetitions",
+      "before_cancellation_or_reserve_policy_changes": true
+    },
+    "2": {
+      "scope": "every hard stop in the NIST cells",
+      "pre_stop_memory": ["private commit", "working set"],
+      "phase_split": ["exit timestamp to process handle signal", "remaining stop-to-exit time"],
+      "distribution_per_phase": ["p50", "p95", "max"],
+      "synthetic_replay_requires_measured_cad_footprint": true
+    },
+    "3": {
+      "families": ["small", "plate150"],
+      "cadences_ms": [100, 250],
+      "per_slot_states": ["computing", "waiting for exit", "cleaning up", "refilling reserve", "empty"],
+      "explain_every_streak_at_least": 5,
+      "policy_change_requires_step_1_repetition": true
+    },
+    "4": {
+      "label": "D10",
+      "mixed_families": ["NIST", "Voron", "small"],
+      "measured_combined_peak_multiplier": 1.25,
+      "arms": ["limited", "unlimited"],
+      "minimum_waiting_requests": 1,
+      "max_windows_error_1455": 0,
+      "max_underestimates_above_8_mib": 0,
+      "report": ["avoidability per wait based on peaks", "throughput per arm", "held-out prediction error before and after calibration by phase and input size"]
+    },
+    "5": {
+      "preserve_sealed_files_as_non_text": true,
+      "verify_all_seals_in_fresh_windows_checkout": true,
+      "automated_test_required": true
+    },
+    "6": {
+      "natural_scope": "a second source with organic shapes such as housings, castings or fillet sequences",
+      "synthetic_scope": "optional and accounted for separately",
+      "classifier": "unchanged F5.2 classifier with its source hash",
+      "inventory_before_operation_trials": true,
+      "target_mixed_edges_per_operation": 368,
+      "if_short": "recompute the sample size for the achievable count",
+      "reclassification_to_increase_count": false
+    },
+    "7": {
+      "minimum_overdetermined_fixtures": 20,
+      "minimum_fixtures_with_multiple_minimal_sets": 5,
+      "per_fixture": ["recall", "precision"],
+      "definition_of_minimum_conflict_unchanged": true,
+      "desktop_gesture_uses_continuation": true,
+      "desktop_drag_repeats_existing_trajectories": 20
+    },
+    "8": {
+      "historical_native_ocp_init_ms": 846,
+      "minimum_attributed_share": 0.9,
+      "attribution": ["OCP submodules", "OCCT type registration"],
+      "aa_control": true,
+      "behavior_change": false
+    }
+  },
+  "c11": "Keep the previous C11 protocol, generate arms from physical topology, and give the canary its own core",
+  "inventor": {
+    "isolated_copy_requires_explicit_approval": true,
+    "after_byte_seal_restoration": true,
+    "outside_original_sealed_tree": true,
+    "originals_read_only_during_trial": true,
+    "all_project_and_document_references_inside_copy": true,
+    "save_only_inside_copy": true,
+    "action_limit_seconds": 180
+  }
+}

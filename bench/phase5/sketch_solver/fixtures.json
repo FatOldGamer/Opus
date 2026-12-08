@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "purpose": "Analytic reference cases for baseline qualification after F5.1",
+  "units": {"length": "mm", "public_angle": "degree", "angular_residual": "rad"},
+  "oracle_tolerances": {"length_absolute_mm": 1e-7, "angle_absolute_rad": 1e-8, "relative": 1e-10},
+  "perturbations": {"seed": 1729, "free_coordinate_offsets_mm": [-0.001, 0.001], "length_scale_factors": [0.001, 1, 1000], "reverse_input_order": true},
+  "fixtures": [
+    {"id": "unconstrained-segment", "points": {"A": [2, 1], "B": [8, 3]}, "lines": {"AB": ["A", "B"]}, "constraints": [], "expect": {"rank": 0, "dof": 4}},
+    {"id": "fixed-horizontal-length", "points": {"A": [0, 0], "B": [9, 0.1]}, "lines": {"AB": ["A", "B"]}, "constraints": [["a", "fix", ["A"], [0, 0]], ["h", "horizontal", ["AB"]], ["l", "length", ["AB"], 10]], "expect": {"rank": 4, "dof": 0, "positions_mm": {"A": [0, 0], "B": [10, 0]}, "branch": "B.x > A.x"}},
+    {"id": "vertical-signed-dimension", "points": {"A": [2, 1], "B": [2.01, -8]}, "lines": {"AB": ["A", "B"]}, "constraints": [["a", "fix", ["A"], [2, 1]], ["v", "vertical", ["AB"]], ["d", "distance_y", ["A", "B"], -10]], "expect": {"rank": 4, "dof": 0, "positions_mm": {"B": [2, -9]}}},
+    {"id": "coincidence-free-translation", "points": {"A": [2, 1], "B": [2.1, 1.1]}, "constraints": [["c", "coincident", ["A", "B"]]], "expect": {"rank": 2, "dof": 2, "distance_mm": ["A", "B", 0]}},
+    {"id": "diagonal-distance", "points": {"A": [0, 0], "B": [3, 3.9]}, "constraints": [["a", "fix", ["A"], [0, 0]], ["d", "distance", ["A", "B"], 5]], "expect": {"rank": 3, "dof": 1, "distance_mm": ["A", "B", 5]}},
+    {"id": "fixed-circle", "points": {"O": [1.01, 2.01]}, "circles": {"C": ["O", 2.5]}, "constraints": [["x", "position_x", ["O"], 1], ["y", "position_y", ["O"], 2], ["r", "radius", ["C"], 3]], "expect": {"rank": 3, "dof": 0, "positions_mm": {"O": [1, 2]}, "radii_mm": {"C": 3}}},
+    {"id": "circle-equal-separated", "points": {"O": [0, 0], "P": [10, 10]}, "circles": {"C": ["O", 3], "D": ["P", 4]}, "constraints": [["r", "radius", ["C"], 3], ["e", "equal", ["C", "D"]]], "expect": {"rank": 2, "dof": 4, "radii_mm": {"C": 3, "D": 3}}},
+    {"id": "tangent-upper", "points": {"A": [0, 0], "B": [10, 0], "O": [6, 2.1]}, "lines": {"AB": ["A", "B"]}, "circles": {"C": ["O", 2]}, "constraints": [["a", "fix", ["A"]], ["b", "fix", ["B"]], ["x", "position_x", ["O"], 6], ["r", "radius", ["C"], 2], ["t", "tangent", ["AB", "C"]]], "expect": {"rank": 7, "dof": 0, "positions_mm": {"O": [6, 2]}, "branch": "O.y > 0"}},
+    {"id": "tangent-lower", "points": {"A": [0, 0], "B": [10, 0], "O": [6, -2.1]}, "lines": {"AB": ["A", "B"]}, "circles": {"C": ["O", 2]}, "constraints": [["a", "fix", ["A"]], ["b", "fix", ["B"]], ["x", "position_x", ["O"], 6], ["r", "radius", ["C"], 2], ["t", "tangent", ["AB", "C"]]], "expect": {"rank": 7, "dof": 0, "positions_mm": {"O": [6, -2]}, "branch": "O.y < 0"}},
+    {"id": "oriented-right-angle", "points": {"A": [0, 0], "B": [6, 0], "C": [0.1, 5]}, "lines": {"AB": ["A", "B"], "AC": ["A", "C"]}, "constraints": [["a", "fix", ["A"]], ["b", "fix", ["B"]], ["l", "length", ["AC"], 5], ["q", "angle", ["AB", "AC"], 90]], "expect": {"rank": 6, "dof": 0, "positions_mm": {"C": [0, 5]}, "branch": "C.y > 0"}},
+    {"id": "duplicate-horizontal", "points": {"A": [0, 0], "B": [10, 0]}, "lines": {"AB": ["A", "B"]}, "constraints": [["h1", "horizontal", ["AB"]], ["h2", "horizontal", ["AB"]]], "expect": {"rank": 1, "dof": 3, "redundant_rows": 1}},
+    {"id": "contradictory-distance-chain", "points": {"A": [0, 0], "B": [3, 0], "C": [6, 0]}, "constraints": [["anchor", "fix", ["A"]], ["ab", "distance_x", ["A", "B"], 3], ["bc", "distance_x", ["B", "C"], 3], ["end", "position_x", ["C"], 7]], "expect": {"status": "inconsistent", "conflict_ids": ["anchor", "ab", "bc", "end"], "publish": false}},
+    {"id": "independent-edit", "points": {"A": [0, 0], "B": [10, 0], "X": [30, 30], "Y": [30, 39]}, "lines": {"AB": ["A", "B"], "XY": ["X", "Y"]}, "constraints": [["a", "fix", ["A"]], ["h", "horizontal", ["AB"]], ["l", "length", ["AB"], 10], ["x", "fix", ["X"]], ["v", "vertical", ["XY"]], ["r", "length", ["XY"], 9]], "edit": ["l", 11], "expect": {"rank": 8, "dof": 0, "positions_mm": {"B": [11, 0]}, "unchanged": ["X", "Y"], "recomputed_islands": 1}},
+    {"id": "degenerate-tangent-direction", "points": {"A": [0, 0], "B": [0, 0], "O": [0, 2]}, "lines": {"AB": ["A", "B"]}, "circles": {"C": ["O", 2]}, "constraints": [["a", "fix", ["A"]], ["b", "fix", ["B"]], ["r", "radius", ["C"], 2], ["t", "tangent", ["AB", "C"]]], "expect": {"status": "undefined_direction", "diagnostic_ids": ["t"], "publish": false}}
+  ]
+}

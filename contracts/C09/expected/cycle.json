@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "status": "solved",
+    "values": {
+      "a": 2.5,
+      "b": 6
+    }
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

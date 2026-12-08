@@ -1,0 +1,180 @@
+{
+  "document": {
+    "title": "Nieuw onderdeel",
+    "parameters": [
+      [
+        "breedte",
+        "120 mm"
+      ],
+      [
+        "diepte",
+        "72 mm"
+      ],
+      [
+        "hoogte",
+        "12 mm"
+      ]
+    ],
+    "sketch": {
+      "points": [
+        {
+          "id": "A",
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "id": "B",
+          "x": 120.0,
+          "y": 0.0
+        },
+        {
+          "id": "C",
+          "x": 120.0,
+          "y": 72.0
+        },
+        {
+          "id": "D",
+          "x": 0.0,
+          "y": 72.0
+        }
+      ],
+      "lines": [
+        {
+          "id": "AB",
+          "start": "A",
+          "end": "B"
+        },
+        {
+          "id": "BC",
+          "start": "B",
+          "end": "C"
+        },
+        {
+          "id": "CD",
+          "start": "C",
+          "end": "D"
+        },
+        {
+          "id": "DA",
+          "start": "D",
+          "end": "A"
+        }
+      ],
+      "circles": [],
+      "constraints": [
+        {
+          "kind": "fix",
+          "refs": [
+            "A"
+          ],
+          "value": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "kind": "horizontal",
+          "refs": [
+            "AB"
+          ],
+          "value": null
+        },
+        {
+          "kind": "vertical",
+          "refs": [
+            "BC"
+          ],
+          "value": null
+        },
+        {
+          "kind": "horizontal",
+          "refs": [
+            "CD"
+          ],
+          "value": null
+        },
+        {
+          "kind": "vertical",
+          "refs": [
+            "DA"
+          ],
+          "value": null
+        },
+        {
+          "kind": "distance_x",
+          "refs": [
+            "A",
+            "B"
+          ],
+          "value": "breedte"
+        },
+        {
+          "kind": "distance_y",
+          "refs": [
+            "B",
+            "C"
+          ],
+          "value": "diepte"
+        }
+      ]
+    },
+    "profile": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "features": [
+      {
+        "id": "Extrusie 1",
+        "kind": "extrude",
+        "values": [
+          [
+            "height",
+            "hoogte"
+          ]
+        ],
+        "anchor": null,
+        "suppressed": false
+      },
+      {
+        "id": "Gat 1",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "breedte/3"
+          ],
+          [
+            "y",
+            "diepte/2"
+          ],
+          [
+            "diameter",
+            "16 mm"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      },
+      {
+        "id": "Afronding 1",
+        "kind": "fillet",
+        "values": [
+          [
+            "radius",
+            "4 mm"
+          ]
+        ],
+        "anchor": "rear_top",
+        "suppressed": false
+      }
+    ]
+  },
+  "save_width": "121 mm",
+  "action": "interrupt"
+}

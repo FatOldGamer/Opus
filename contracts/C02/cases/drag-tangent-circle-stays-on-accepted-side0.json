@@ -1,0 +1,22 @@
+{
+  "drag": "tangent-circle-stays-on-accepted-side",
+  "source": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      10,
+      0
+    ],
+    "O": [
+      4,
+      2
+    ],
+    "radius": 2
+  },
+  "offset": [
+    3,
+    5
+  ]
+}

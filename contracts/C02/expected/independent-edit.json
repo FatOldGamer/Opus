@@ -1,0 +1,25 @@
+{
+  "fields": {
+    "rank": 8,
+    "dof": 0,
+    "recomputed_islands": 1,
+    "positions_mm/B": [
+      11,
+      0
+    ],
+    "positions_mm/X": [
+      30,
+      30
+    ],
+    "positions_mm/Y": [
+      30,
+      39
+    ]
+  },
+  "absolute_tolerance": {
+    "positions_mm/B": 1e-07,
+    "positions_mm/X": 1e-07,
+    "positions_mm/Y": 1e-07
+  },
+  "default": "exact"
+}

@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "error/code": "parameter.dimension",
+    "error/parameters": {}
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

@@ -1,0 +1,18 @@
+{
+  "drag": "distance-endpoint-projection",
+  "source": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      10,
+      0
+    ],
+    "length": 10
+  },
+  "offset": [
+    -15,
+    11
+  ]
+}

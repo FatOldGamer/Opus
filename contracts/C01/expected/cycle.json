@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "error/code": "parameter.cycle",
+    "error/parameters/name": "a"
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

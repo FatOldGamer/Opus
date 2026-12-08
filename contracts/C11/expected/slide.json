@@ -1,0 +1,60 @@
+{
+  "fields": {
+    "dimensions": [
+      45,
+      47
+    ],
+    "strokes": [
+      [
+        [
+          65,
+          142
+        ],
+        [
+          65,
+          152
+        ]
+      ],
+      [
+        [
+          67,
+          142
+        ],
+        [
+          67,
+          152
+        ]
+      ]
+    ],
+    "layers": [
+      [
+        "hidden",
+        "visible"
+      ],
+      [
+        "hidden",
+        "visible"
+      ]
+    ],
+    "footprints": [
+      [
+        20,
+        220,
+        190,
+        310
+      ],
+      [
+        20,
+        220,
+        190,
+        310
+      ]
+    ],
+    "pinned": [
+      true,
+      true
+    ]
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

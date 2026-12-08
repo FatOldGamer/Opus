@@ -1,0 +1,20 @@
+{
+  "id": "unconstrained-segment",
+  "points": {
+    "A": [
+      2,
+      1
+    ],
+    "B": [
+      8,
+      3
+    ]
+  },
+  "lines": {
+    "AB": [
+      "A",
+      "B"
+    ]
+  },
+  "constraints": []
+}

@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "rank": 2,
+    "dof": 2,
+    "distance_mm": 0
+  },
+  "absolute_tolerance": {
+    "distance_mm": 1e-07
+  },
+  "default": "exact"
+}

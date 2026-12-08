@@ -1,0 +1,41 @@
+{
+  "id": "fixed-circle",
+  "points": {
+    "O": [
+      1.01,
+      2.01
+    ]
+  },
+  "circles": {
+    "C": [
+      "O",
+      2.5
+    ]
+  },
+  "constraints": [
+    [
+      "x",
+      "position_x",
+      [
+        "O"
+      ],
+      1
+    ],
+    [
+      "y",
+      "position_y",
+      [
+        "O"
+      ],
+      2
+    ],
+    [
+      "r",
+      "radius",
+      [
+        "C"
+      ],
+      3
+    ]
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "status": "conflict",
+    "code": "closure"
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

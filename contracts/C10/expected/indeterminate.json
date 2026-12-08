@@ -1,0 +1,10 @@
+{
+  "fields": {
+    "classification": "indeterminate",
+    "distance": null,
+    "volume": null,
+    "pairs": 1
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

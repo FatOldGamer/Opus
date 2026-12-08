@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "statuses": {
+      "resolved": 3,
+      "provenance changed": 2,
+      "ambiguous": 2,
+      "missing": 1
+    },
+    "reference_checks": 10,
+    "silent_wrong_bindings": 0,
+    "oracle_mismatches": 0
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "volume": 9097.345175425633,
+    "valid": true,
+    "solids": 1
+  },
+  "absolute_tolerance": {
+    "volume": 1e-06
+  },
+  "default": "exact"
+}

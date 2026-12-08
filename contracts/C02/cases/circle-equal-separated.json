@@ -1,0 +1,41 @@
+{
+  "id": "circle-equal-separated",
+  "points": {
+    "O": [
+      0,
+      0
+    ],
+    "P": [
+      10,
+      10
+    ]
+  },
+  "circles": {
+    "C": [
+      "O",
+      3
+    ],
+    "D": [
+      "P",
+      4
+    ]
+  },
+  "constraints": [
+    [
+      "r",
+      "radius",
+      [
+        "C"
+      ],
+      3
+    ],
+    [
+      "e",
+      "equal",
+      [
+        "C",
+        "D"
+      ]
+    ]
+  ]
+}

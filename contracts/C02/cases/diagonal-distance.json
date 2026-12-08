@@ -1,0 +1,39 @@
+{
+  "id": "diagonal-distance",
+  "points": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      3,
+      3.9
+    ]
+  },
+  "constraints": [
+    [
+      "a",
+      "fix",
+      [
+        "A"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      "d",
+      "distance",
+      [
+        "A",
+        "B"
+      ],
+      5
+    ]
+  ],
+  "measure_distance": [
+    "A",
+    "B"
+  ]
+}

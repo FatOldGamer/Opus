@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "rank": 2,
+    "dof": 4,
+    "radii_mm/C": 3,
+    "radii_mm/D": 3
+  },
+  "absolute_tolerance": {
+    "radii_mm/C": 1e-07,
+    "radii_mm/D": 1e-07
+  },
+  "default": "exact"
+}

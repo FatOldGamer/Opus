@@ -1,0 +1,27 @@
+{
+  "id": "coincidence-free-translation",
+  "points": {
+    "A": [
+      2,
+      1
+    ],
+    "B": [
+      2.1,
+      1.1
+    ]
+  },
+  "constraints": [
+    [
+      "c",
+      "coincident",
+      [
+        "A",
+        "B"
+      ]
+    ]
+  ],
+  "measure_distance": [
+    "A",
+    "B"
+  ]
+}

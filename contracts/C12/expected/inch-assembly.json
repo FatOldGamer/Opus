@@ -1,0 +1,29 @@
+{
+  "fields": {
+    "volume": 603.1857894892403,
+    "block_volume": 1000,
+    "units": "mm",
+    "name": "Klem é",
+    "color": [
+      0.2,
+      0.4,
+      0.6
+    ],
+    "pmi": 8,
+    "pose": [
+      25.4,
+      0,
+      0
+    ],
+    "losses": [],
+    "ap242": true
+  },
+  "absolute_tolerance": {
+    "volume": 1e-07,
+    "color": 1e-06,
+    "pose": 1e-07,
+    "block_volume": 1e-07,
+    "pmi": 1e-08
+  },
+  "default": "exact"
+}

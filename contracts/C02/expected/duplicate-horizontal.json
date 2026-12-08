@@ -1,0 +1,9 @@
+{
+  "fields": {
+    "rank": 1,
+    "dof": 3,
+    "redundant_rows": 1
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

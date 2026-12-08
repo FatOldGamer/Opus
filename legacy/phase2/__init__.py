@@ -1,0 +1,1 @@
+"""Opus assembly workspace."""

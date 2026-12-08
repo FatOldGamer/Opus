@@ -1,0 +1,68 @@
+* text=auto eol=lf
+/audit/results/a8.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-b6.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/c5.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/d5.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-d5.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e6.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/e6-native-traces.zip filter=lfs diff=lfs merge=lfs -text
+/audit/results/c6.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-d6.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e7.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/e7-native-traces.zip filter=lfs diff=lfs merge=lfs -text
+/audit/results/d7.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-d7.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e8.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/phase51.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e9-canary-endurance.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-d8.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/phase52.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/phase53.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r1.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r2.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r2.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r3.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r3.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r2-plate-outlier-forensics.json -text
+/audit/results/e10-r2-plate-replay.json -text
+/audit/results/e10-r4.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r4.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r3-stage-forensics.json -text
+/audit/results/e10-r4-stage-diagnose.json -text
+/audit/results/e10-r5.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r5.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r4-exit-tail-forensics.json -text
+/audit/results/e10-r5-exit-tail-diagnose.json -text
+/audit/results/f54-corpus-provenance-r1.json -text
+/audit/results/f54-corpus-preflight-r2.json -text
+/audit/results/f54-edge-inventory-r2.json -text
+/audit/results/inventor-drawing-qualification-r1.json -text
+
+/audit/results/*.bin.gz -text
+/audit/results/*.json -text
+/audit/results/*.zip -text
+/audit/results/phase50-NIST-LICENSE.md -text
+/phase4/data/drawing/protocol.json -text
+/phase4/large-final/drawing/build-000001/assembly-drawing.idw -text
+/phase4/large-final/drawing/build-000001/drawing-build.json -text
+/phase4/large-final/drawing/diagnostic-long-update-cross-engine.json -text
+/phase4/large-final/drawing/pairs-000002/native-rejection-0.json -text
+/phase4/large-final/drawing/qualification-baseline.json -text
+/phase4/live-fixtures/assembly-large/*.iam -text
+/phase4/live-fixtures/assembly-large/fixture.json -text
+/phase4/live-fixtures/assembly-large/modules/*.iam -text
+/phase4/live-fixtures/assembly-large/parts/*.ipt -text
+/phase4/live-fixtures/assembly-large/state/drawing-inventory.json -text
+/phase4/live-fixtures/assembly-large/state/drawing-source-binding.json -text
+/phase4/live-fixtures/assembly-large/state/modules/*.json -text
+/phase4/live-fixtures/assembly-large/state/parts/*.json -text
+
+/audit/results/e10-r6.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r7.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/e10-r8.json filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r6.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r7.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-e10-r8.canary.bin.gz filter=lfs diff=lfs merge=lfs -text
+/audit/results/round-ocp-loader-r1.json filter=lfs diff=lfs merge=lfs -text
+
+/contracts/C13/sources/*.step -text

@@ -1,0 +1,12 @@
+[package]
+name = "opus-e4"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+members = ["ffi"]
+resolver = "3"
+
+[dependencies]
+opus-e4-ffi = { path = "ffi" }

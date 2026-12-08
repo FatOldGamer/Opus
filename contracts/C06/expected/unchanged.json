@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "status": "resolved",
+    "lengths": [
+      30
+    ]
+  },
+  "absolute_tolerance": {
+    "lengths": 1e-08
+  },
+  "default": "exact"
+}

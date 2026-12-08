@@ -1,0 +1,301 @@
+{
+  "hole_count": 6,
+  "parameter": "breedte",
+  "value": "1201 mm",
+  "document": {
+    "title": "Benchmarkplaat met 6 gaten",
+    "parameters": [
+      [
+        "breedte",
+        "1200 mm"
+      ],
+      [
+        "diepte",
+        "80 mm"
+      ],
+      [
+        "hoogte",
+        "12 mm"
+      ],
+      [
+        "radius_nominaal",
+        "1.50 mm"
+      ],
+      [
+        "radius_eerste",
+        "radius_nominaal"
+      ],
+      [
+        "radius_laatste",
+        "radius_nominaal"
+      ]
+    ],
+    "sketch": {
+      "points": [
+        {
+          "id": "A",
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "id": "B",
+          "x": 1200.0,
+          "y": 0.0
+        },
+        {
+          "id": "C",
+          "x": 1200.0,
+          "y": 80.0
+        },
+        {
+          "id": "D",
+          "x": 0.0,
+          "y": 80.0
+        }
+      ],
+      "lines": [
+        {
+          "id": "AB",
+          "start": "A",
+          "end": "B"
+        },
+        {
+          "id": "BC",
+          "start": "B",
+          "end": "C"
+        },
+        {
+          "id": "CD",
+          "start": "C",
+          "end": "D"
+        },
+        {
+          "id": "DA",
+          "start": "D",
+          "end": "A"
+        }
+      ],
+      "circles": [],
+      "constraints": [
+        {
+          "kind": "fix",
+          "refs": [
+            "A"
+          ],
+          "value": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "kind": "horizontal",
+          "refs": [
+            "AB"
+          ],
+          "value": null
+        },
+        {
+          "kind": "vertical",
+          "refs": [
+            "BC"
+          ],
+          "value": null
+        },
+        {
+          "kind": "horizontal",
+          "refs": [
+            "CD"
+          ],
+          "value": null
+        },
+        {
+          "kind": "vertical",
+          "refs": [
+            "DA"
+          ],
+          "value": null
+        },
+        {
+          "kind": "distance_x",
+          "refs": [
+            "A",
+            "B"
+          ],
+          "value": "breedte"
+        },
+        {
+          "kind": "distance_y",
+          "refs": [
+            "B",
+            "C"
+          ],
+          "value": "diepte"
+        }
+      ]
+    },
+    "profile": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "features": [
+      {
+        "id": "Extrusie",
+        "kind": "extrude",
+        "values": [
+          [
+            "height",
+            "hoogte"
+          ]
+        ],
+        "anchor": null,
+        "suppressed": false
+      },
+      {
+        "id": "Gat 001",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "(0.5 * breedte) / 2"
+          ],
+          [
+            "y",
+            20.0
+          ],
+          [
+            "diameter",
+            "2 * radius_eerste"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      },
+      {
+        "id": "Gat 002",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "(0.5 * breedte) / 2"
+          ],
+          [
+            "y",
+            40.0
+          ],
+          [
+            "diameter",
+            "2 * radius_nominaal"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      },
+      {
+        "id": "Gat 003",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "(0.5 * breedte) / 2"
+          ],
+          [
+            "y",
+            60.0
+          ],
+          [
+            "diameter",
+            "2 * radius_nominaal"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      },
+      {
+        "id": "Gat 004",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "(1.5 * breedte) / 2"
+          ],
+          [
+            "y",
+            20.0
+          ],
+          [
+            "diameter",
+            "2 * radius_nominaal"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      },
+      {
+        "id": "Gat 005",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "(1.5 * breedte) / 2"
+          ],
+          [
+            "y",
+            40.0
+          ],
+          [
+            "diameter",
+            "2 * radius_nominaal"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      },
+      {
+        "id": "Gat 006",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            "(1.5 * breedte) / 2"
+          ],
+          [
+            "y",
+            60.0
+          ],
+          [
+            "diameter",
+            "2 * radius_laatste"
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face",
+        "suppressed": false
+      }
+    ]
+  }
+}

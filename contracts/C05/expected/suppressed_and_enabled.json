@@ -1,0 +1,9 @@
+{
+  "fields": {
+    "false_equal": 0,
+    "missed": 0,
+    "observed": true
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

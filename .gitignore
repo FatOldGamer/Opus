@@ -1,0 +1,15 @@
+/.venv/
+/.cache/
+__pycache__/
+*.pyc
+dwgviewr.err
+/phase2/.fixtures/
+/phase3/.workspace/
+
+/evidence/store/
+/evidence/local-cache/
+/*.egg-info/
+/build/
+/target/
+/legacy/phase2/.fixtures/
+/legacy/phase3/.workspace/
