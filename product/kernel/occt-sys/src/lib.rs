@@ -1,5 +1,6 @@
 //! Safe ownership boundary for the dynamically linked OCCT kernel.
 use std::{ptr, slice};
+pub mod part;
 
 #[repr(C)]
 struct Bytes {

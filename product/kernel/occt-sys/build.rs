@@ -5,6 +5,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=OPUS_OCCT_SDK");
     println!("cargo:rerun-if-changed=../occt-shim/box.cpp");
     println!("cargo:rerun-if-changed=../occt-shim/box.h");
+    println!("cargo:rerun-if-changed=../occt-shim/part.cpp");
+    println!("cargo:rerun-if-changed=../occt-shim/part.h");
     let sdk = PathBuf::from(
         env::var_os("OPUS_OCCT_SDK").expect("Set OPUS_OCCT_SDK to the OCCT 8.0.1 SDK"),
     );
@@ -19,12 +21,26 @@ fn main() {
         .flag_if_supported("/EHsc")
         .include(include)
         .file("../occt-shim/box.cpp")
+        .file("../occt-shim/part.cpp")
         .compile("opus_occt_shim");
     println!(
         "cargo:rustc-link-search=native={}",
         sdk.join("lib").display()
     );
-    for name in ["TKPrim", "TKTopAlgo", "TKBRep", "TKMath", "TKernel"] {
+    for name in [
+        "TKFillet",
+        "TKBool",
+        "TKBO",
+        "TKPrim",
+        "TKTopAlgo",
+        "TKGeomAlgo",
+        "TKBRep",
+        "TKGeomBase",
+        "TKG3d",
+        "TKG2d",
+        "TKMath",
+        "TKernel",
+    ] {
         println!("cargo:rustc-link-lib=dylib={name}");
     }
 }

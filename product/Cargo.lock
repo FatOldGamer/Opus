@@ -212,6 +212,7 @@ name = "opus-cli"
 version = "0.1.0"
 dependencies = [
  "opus-core",
+ "opus-features",
  "opus-kernel",
  "opus-storage",
  "rusqlite",
@@ -232,6 +233,14 @@ dependencies = [
 [[package]]
 name = "opus-features"
 version = "0.1.0"
+dependencies = [
+ "opus-core",
+ "opus-graph",
+ "opus-kernel",
+ "opus-sketch",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "opus-graph"
@@ -242,6 +251,7 @@ name = "opus-kernel"
 version = "0.1.0"
 dependencies = [
  "opus-occt-sys",
+ "serde",
 ]
 
 [[package]]
@@ -262,6 +272,11 @@ version = "0.1.0"
 [[package]]
 name = "opus-sketch"
 version = "0.1.0"
+dependencies = [
+ "opus-core",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "opus-storage"

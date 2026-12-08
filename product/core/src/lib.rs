@@ -219,6 +219,43 @@ struct Frame<'a> {
     stack: Vec<Quantity>,
 }
 
+/// Evaluate a feature port against an already resolved parameter table.
+pub fn resolve(
+    expr: &Expression,
+    values: &BTreeMap<String, Quantity>,
+    wanted: Dimension,
+) -> Result<f64, Diagnostic> {
+    let mut stack: Vec<Quantity> = Vec::new();
+    for token in Parser::compile(expr)? {
+        match token {
+            Token::Constant(q) => stack.push(q),
+            Token::Name(name) => stack.push(
+                *values
+                    .get(&name)
+                    .ok_or_else(|| Diagnostic::named("parameter.unknown", &name))?,
+            ),
+            Token::Negate => stack.last_mut().ok_or_else(invalid)?.value *= -1.,
+            Token::Binary(op) => {
+                let b = stack.pop().ok_or_else(invalid)?;
+                let a = stack.pop().ok_or_else(invalid)?;
+                stack.push(a.binary(op, b)?);
+            }
+        }
+    }
+    let q = stack.pop().ok_or_else(invalid)?;
+    if q.unit != Dimension::Scalar && q.unit != wanted {
+        return Err(Diagnostic::new("parameter.dimension"));
+    }
+    Ok(q.value)
+}
+
+impl std::fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {:?}", self.code, self.parameters)
+    }
+}
+impl std::error::Error for Diagnostic {}
+
 pub fn evaluate(inputs: &[(String, Expression)]) -> Result<BTreeMap<String, Quantity>, Diagnostic> {
     let mut programs = BTreeMap::new();
     for (name, expression) in inputs {

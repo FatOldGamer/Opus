@@ -1,0 +1,203 @@
+#include "part.h"
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepGProp.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
+#include <BRepTools.hxx>
+#include <GProp_GProps.hxx>
+#include <TopExp.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <locale>
+#include <memory>
+#include <numbers>
+#include <sstream>
+#include <vector>
+
+// The two named edges are established by the extrusion history. A lost or ambiguous
+// edge stays unresolved. Later edits must never bind it to a new extremal edge.
+struct OpusShape {
+    TopoDS_Shape shape;
+    TopoDS_Edge front_bottom, rear_top;
+    double stock_height = 0;
+};
+
+namespace {
+template<class Fn> int guarded(Fn fn) noexcept {
+    try { return fn(); }
+    catch (const std::bad_alloc&) { return 3; }
+    catch (...) { return 2; }
+}
+void bytes(const void *src, size_t count, OpusBytes *out) {
+    if (!count) return;
+    auto data = std::make_unique<uint8_t[]>(count);
+    std::memcpy(data.get(), src, count);
+    *out = {data.release(), count};
+}
+void retain_edges(OpusShape& body) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(body.shape, TopAbs_EDGE, edges);
+    for (auto edge : {&body.front_bottom, &body.rear_top})
+        if (!edge->IsNull() && !edges.Contains(*edge)) edge->Nullify();
+}
+}
+
+int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusShape **out) {
+    if (!out) return 1;
+    *out = nullptr;
+    if (!p || n < 3 || !(amount > 0) || !std::isfinite(amount) || (revolve && amount > 360)) return 1;
+    return guarded([&] {
+        std::vector<TopoDS_Vertex> vertices;
+        double ymin = p[0].y, ymax = ymin, area = 0;
+        for (size_t i = 0; i < n; ++i) {
+            if (!std::isfinite(p[i].x) || !std::isfinite(p[i].y)) return 1;
+            const auto next = p[(i+1)%n];
+            area += (p[i].x-p[0].x)*(next.y-p[0].y) - (p[i].y-p[0].y)*(next.x-p[0].x);
+            ymin = std::min(ymin, p[i].y); ymax = std::max(ymax, p[i].y);
+            vertices.push_back(BRepBuilderAPI_MakeVertex(gp_Pnt(p[i].x,p[i].y,0)).Vertex());
+        }
+        if (!(area > 0)) return 1;
+        BRepBuilderAPI_MakeWire wire;
+        std::vector<TopoDS_Edge> edges;
+        for (size_t i = 0; i < n; ++i) {
+            edges.push_back(BRepBuilderAPI_MakeEdge(vertices[i], vertices[(i+1)%n]).Edge());
+            wire.Add(edges.back());
+        }
+        const auto face = BRepBuilderAPI_MakeFace(wire.Wire()).Face();
+        auto body = std::make_unique<OpusShape>();
+        if (revolve) {
+            BRepPrimAPI_MakeRevol op(face, gp_Ax1(gp_Pnt(0,0,0),gp_Dir(0,1,0)), amount*std::numbers::pi/180);
+            body->shape = op.Shape();
+        } else {
+            BRepPrimAPI_MakePrism op(face, gp_Vec(0,0,amount));
+            body->shape = op.Shape();
+            body->stock_height = amount;
+            size_t front = 0, rear = 0;
+            for (size_t i = 0; i < n; ++i) {
+                const auto next = p[(i+1)%n];
+                if (std::abs(p[i].y-ymin)<=1e-7 && std::abs(next.y-ymin)<=1e-7) {
+                    body->front_bottom = TopoDS::Edge(op.FirstShape(edges[i])); ++front;
+                }
+                if (std::abs(p[i].y-ymax)<=1e-7 && std::abs(next.y-ymax)<=1e-7) {
+                    body->rear_top = TopoDS::Edge(op.LastShape(edges[i])); ++rear;
+                }
+            }
+            if (front != 1) body->front_bottom.Nullify();
+            if (rear != 1) body->rear_top.Nullify();
+        }
+        *out = body.release();
+        return 0;
+    });
+}
+
+int opus_holes(const OpusShape *base, const OpusPoint *centers, size_t n, double diameter,
+               double depth, int through, OpusShape **out) {
+    if (!out) return 1;
+    *out = nullptr;
+    if (!base || !centers || !n || !(base->stock_height > 0) || !(diameter > 0) ||
+        !std::isfinite(diameter) || (!through && (!(depth > 0) || !std::isfinite(depth)))) return 1;
+    return guarded([&] {
+        NCollection_List<TopoDS_Shape> args, tools;
+        args.Append(base->shape);
+        for (size_t i = 0; i < n; ++i) {
+            const auto p = centers[i];
+            if (!std::isfinite(p.x) || !std::isfinite(p.y)) return 1;
+            gp_Ax2 axis(gp_Pnt(p.x,p.y,base->stock_height+1),gp_Dir(0,0,-1));
+            tools.Append(BRepPrimAPI_MakeCylinder(axis, diameter/2, through ? base->stock_height+2 : depth+1).Shape());
+        }
+        BRepAlgoAPI_Cut cut;
+        cut.SetArguments(args); cut.SetTools(tools);
+        cut.SetNonDestructive(true); cut.SetRunParallel(false); cut.Build();
+        if (!cut.IsDone() || cut.HasErrors()) return 2;
+        auto body = std::make_unique<OpusShape>(*base);
+        body->shape = cut.Shape();
+        retain_edges(*body);
+        *out = body.release();
+        return 0;
+    });
+}
+
+int opus_edge_finish(const OpusShape *base, double size, int chamfer, int rear, OpusShape **out) {
+    if (!out) return 1;
+    *out = nullptr;
+    if (!base || !(size > 0) || !std::isfinite(size)) return 1;
+    return guarded([&] {
+        const auto edge = rear ? base->rear_top : base->front_bottom;
+        if (edge.IsNull()) return 1;
+        BRepBuilderAPI_Copy copy(base->shape);
+        auto body = std::make_unique<OpusShape>();
+        body->stock_height = base->stock_height;
+        if (!base->front_bottom.IsNull()) body->front_bottom = TopoDS::Edge(copy.ModifiedShape(base->front_bottom));
+        if (!base->rear_top.IsNull()) body->rear_top = TopoDS::Edge(copy.ModifiedShape(base->rear_top));
+        const auto target = TopoDS::Edge(copy.ModifiedShape(edge));
+        if (chamfer) {
+            BRepFilletAPI_MakeChamfer op(copy.Shape()); op.Add(size,target); op.Build();
+            if (!op.IsDone()) return 2;
+            body->shape = op.Shape();
+        } else {
+            BRepFilletAPI_MakeFillet op(copy.Shape()); op.Add(size,target); op.Build();
+            if (!op.IsDone()) return 2;
+            body->shape = op.Shape();
+        }
+        retain_edges(*body);
+        *out = body.release(); return 0;
+    });
+}
+int opus_measure(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinders) {
+    if (!base || !out || !cylinders) return 1;
+    *cylinders = {};
+    return guarded([&] {
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces, edges, solids;
+        TopExp::MapShapes(base->shape,TopAbs_FACE,faces);
+        TopExp::MapShapes(base->shape,TopAbs_EDGE,edges);
+        TopExp::MapShapes(base->shape,TopAbs_SOLID,solids);
+        GProp_GProps volume;
+        BRepGProp::VolumeProperties(base->shape,volume);
+        *out = {volume.Mass(),size_t(faces.Size()),size_t(edges.Size()),size_t(solids.Size()),
+                int(BRepCheck_Analyzer(base->shape).IsValid())};
+        std::vector<std::array<double,3>> holes;
+        for (int i=1; i<=faces.Size(); ++i) {
+            auto face = TopoDS::Face(faces(i));
+            BRepAdaptor_Surface s(face);
+            if (s.GetType() != GeomAbs_Cylinder || face.Orientation() != TopAbs_REVERSED) continue;
+            const auto cylinder = s.Cylinder();
+            if (std::abs(cylinder.Axis().Direction().Z()) < 1-1e-12 ||
+                s.LastUParameter()-s.FirstUParameter() < 2*std::numbers::pi-1e-8) continue;
+            holes.push_back({cylinder.Location().X(),cylinder.Location().Y(),cylinder.Radius()});
+        }
+        std::sort(holes.begin(),holes.end());
+        static_assert(sizeof(holes[0]) == 3*sizeof(double));
+        bytes(holes.data(),holes.size()*sizeof(holes[0]),cylinders); return 0;
+    });
+}
+int opus_serialize(const OpusShape *base, OpusBytes *out) {
+    if (!base || !out) return 1;
+    *out = {};
+    return guarded([&] {
+        std::ostringstream stream;
+        stream.imbue(std::locale::classic());
+        BRepTools::Write(base->shape,stream);
+        const auto data = stream.str();
+        if (!stream || data.empty()) return 2;
+        bytes(data.data(), data.size(),out); return 0;
+    });
+}
+void opus_shape_free(OpusShape *body) { delete body; }

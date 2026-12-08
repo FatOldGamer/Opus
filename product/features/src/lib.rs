@@ -1,2 +1,190 @@
 #![forbid(unsafe_code)]
-//! Parametrische featuredefinities.
+//! Resolve parametric feature ports and evaluate their ordered body dependencies.
+use opus_core::{Dimension, Expression, evaluate, resolve};
+use opus_graph::Snapshot;
+use opus_kernel::{Body, Edge, Finish, Kernel, Operation};
+use opus_sketch::Sketch;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+pub type Steps = Vec<(String, Operation)>;
+pub type History = Snapshot<(String, Operation), Body>;
+
+#[derive(Deserialize)]
+pub struct Part {
+    pub parameters: Vec<(String, Expression)>,
+    sketch: Sketch,
+    profile: Vec<String>,
+    features: Vec<Feature>,
+}
+#[derive(Deserialize)]
+struct Feature {
+    id: String,
+    kind: String,
+    values: Vec<(String, Option<Expression>)>,
+    anchor: Option<String>,
+    #[serde(default)]
+    suppressed: bool,
+}
+impl Part {
+    pub fn edit(&mut self, name: &str, value: Expression) -> Result<()> {
+        self.parameters
+            .iter_mut()
+            .find(|(k, _)| k == name)
+            .ok_or("parameter.unknown")?
+            .1 = value;
+        Ok(())
+    }
+    pub fn steps(&self) -> Result<Steps> {
+        let table = evaluate(&self.parameters)?;
+        let profile = self.sketch.profile(&self.profile, &table)?;
+        let mut steps = Vec::new();
+        let mut ids = BTreeSet::new();
+        for f in &self.features {
+            if !ids.insert(&f.id) {
+                return Err("feature.duplicate_id".into());
+            }
+            if f.suppressed {
+                continue;
+            }
+            let mut ports = BTreeMap::new();
+            for (name, expr) in &f.values {
+                let dim = match name.as_str() {
+                    "angle_degrees" => Dimension::Angle,
+                    "count" => Dimension::Scalar,
+                    _ => Dimension::Length,
+                };
+                let value = expr.as_ref().map(|e| resolve(e, &table, dim)).transpose()?;
+                if ports.insert(name.as_str(), value).is_some() {
+                    return Err("feature.duplicate_port".into());
+                }
+            }
+            let op = operation(&profile, &f.kind, f.anchor.as_deref(), ports)?;
+            steps.push((f.id.clone(), op));
+        }
+        Ok(steps)
+    }
+}
+type Ports<'a> = BTreeMap<&'a str, Option<f64>>;
+fn take(ports: &mut Ports<'_>, name: &str) -> Result<f64> {
+    ports
+        .remove(name)
+        .flatten()
+        .ok_or_else(|| format!("feature.missing_port {name}").into())
+}
+
+fn operation(
+    profile: &[[f64; 2]],
+    kind: &str,
+    anchor: Option<&str>,
+    mut ports: Ports<'_>,
+) -> Result<Operation> {
+    let op = match kind {
+        "extrude" => Operation::Extrude {
+            profile: profile.to_vec(),
+            height: take(&mut ports, "height")?,
+        },
+        "revolve" => Operation::Revolve {
+            profile: profile.to_vec(),
+            degrees: take(&mut ports, "angle_degrees")?,
+        },
+        "hole" | "pattern" => {
+            if !matches!(anchor, None | Some("face" | "top")) {
+                return Err("feature.unresolved_face".into());
+            }
+            let x = take(&mut ports, "x")?;
+            let y = take(&mut ports, "y")?;
+            let diameter = take(&mut ports, "diameter")?;
+            let depth = ports.remove("depth").flatten();
+            let centers = if kind == "pattern" {
+                let n = take(&mut ports, "count")?;
+                let dx = take(&mut ports, "step_x")?;
+                let dy = take(&mut ports, "step_y")?;
+                if n < 1. || n.fract() != 0. || (n > 1. && dx == 0. && dy == 0.) {
+                    return Err("feature.invalid_pattern".into());
+                }
+                let mut pts = Vec::new();
+                pts.try_reserve_exact(n as usize)?;
+                for i in 0..n as usize {
+                    pts.push([x + i as f64 * dx, y + i as f64 * dy])
+                }
+                pts
+            } else {
+                vec![[x, y]]
+            };
+            Operation::Holes {
+                centers,
+                diameter,
+                depth,
+            }
+        }
+        "fillet" | "chamfer" => {
+            let (finish, name, default) = if kind == "fillet" {
+                (Finish::Fillet, "radius", "rear_top")
+            } else {
+                (Finish::Chamfer, "distance", "front_bottom")
+            };
+            let edge = match anchor.unwrap_or(default) {
+                "rear_top" => Edge::RearTop,
+                "front_bottom" | "edge" => Edge::FrontBottom,
+                _ => return Err("feature.unresolved_edge".into()),
+            };
+            Operation::Finish {
+                edge,
+                kind: finish,
+                size: take(&mut ports, name)?,
+            }
+        }
+        _ => return Err(format!("feature.unsupported {kind}").into()),
+    };
+    if !ports.is_empty() {
+        return Err("feature.unknown_port".into());
+    }
+    Ok(op)
+}
+
+/// Positional profile commands use the same typed operations as document features.
+pub fn profile_steps(
+    profile: &[[f64; 2]],
+    height: f64,
+    kind: &str,
+    arguments: &[f64],
+) -> Result<Steps> {
+    let names: &[&str] = match (kind, arguments.len()) {
+        ("hole", 3) => &["x", "y", "diameter"],
+        ("hole", 4) => &["x", "y", "diameter", "depth"],
+        ("pattern", 6) => &["x", "y", "diameter", "count", "step_x", "step_y"],
+        ("pattern", 7) => &["x", "y", "diameter", "count", "step_x", "step_y", "depth"],
+        ("revolve", 1) => &["angle_degrees"],
+        ("fillet", 1) => &["radius"],
+        ("chamfer", 1) => &["distance"],
+        _ => return Err("feature.arguments".into()),
+    };
+    let mut steps = vec![];
+    if kind != "revolve" {
+        steps.push((
+            "extrude".into(),
+            Operation::Extrude {
+                profile: profile.to_vec(),
+                height,
+            },
+        ));
+    }
+    let ports = names
+        .iter()
+        .copied()
+        .zip(arguments.iter().copied().map(Some))
+        .collect();
+    steps.push((kind.to_owned(), operation(profile, kind, None, ports)?));
+    Ok(steps)
+}
+pub fn build(kernel: &impl Kernel, steps: Steps, previous: Option<&History>) -> Result<History> {
+    if steps.is_empty() {
+        return Err("feature.empty_part".into());
+    }
+    Ok(History::evaluate(steps, previous, |parent, (_, op)| {
+        kernel.apply(parent, op)
+    })?)
+}
