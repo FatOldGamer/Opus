@@ -50,6 +50,7 @@ jobs:
           cargo clippy --manifest-path product/Cargo.toml --workspace --all-targets --locked -- -D warnings
           cargo test --manifest-path product/Cargo.toml --workspace --release --locked
           cargo build --manifest-path product/Cargo.toml --workspace --release --locked
+          cargo build --manifest-path product/Cargo.toml --release --example opus-scale --locked
           python -B bench/qualify_m45.py "$env:RUNNER_TEMP/m45"
       - uses: actions/upload-artifact@v4
         if: always()

@@ -21,3 +21,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 opus-sketch = {path="../sketch"}
+opus-scheduler = {path="../scheduler"}
+
+[[example]]
+name = "opus-scale"
+path = "../../bench/m46_scale.rs"
