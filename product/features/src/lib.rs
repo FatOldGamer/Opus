@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Resolve parametric feature ports and evaluate their ordered body dependencies.
 use opus_core::{Dimension, Expression, evaluate, resolve};
-use opus_graph::Snapshot;
+use opus_graph::chain::Chain;
 use opus_kernel::{Body, Edge, Finish, Kernel, Operation};
 use opus_sketch::Sketch;
 use serde::Deserialize;
@@ -10,7 +10,52 @@ use std::error::Error;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub type Steps = Vec<(String, Operation)>;
-pub type History = Snapshot<(String, Operation), Body>;
+pub type History = Chain<Operation, Stage>;
+pub struct Stage {
+    pub body: Body,
+    pub origin: (String, Vec<String>),
+    ports: std::cell::OnceCell<Evidence>,
+}
+impl std::ops::Deref for Stage {
+    type Target = Body;
+    fn deref(&self) -> &Body {
+        &self.body
+    }
+}
+#[derive(Clone)]
+pub struct Evidence {
+    pub encoding: (&'static str, &'static str, u64),
+    pub brep: Vec<u8>,
+    pub names: opus_kernel::NamedPorts,
+    pub origin: (String, Vec<String>),
+}
+impl Evidence {
+    pub fn equivalent(&self, b: &Self) -> bool {
+        self.encoding == b.encoding
+            && self.brep == b.brep
+            && self.origin == b.origin
+            && self.names.len() == b.names.len()
+            && self.names.iter().all(|(k, a)| {
+                b.names
+                    .get(k)
+                    .is_some_and(|p| a.indices == p.indices && a.history == p.history)
+            })
+    }
+}
+impl Stage {
+    pub fn evidence(&self, k: &impl Kernel) -> Result<&Evidence> {
+        if self.ports.get().is_none() {
+            let e = Evidence {
+                encoding: ("OCCT/8.0.1", "BRepTools.Write/default", 1e-7_f64.to_bits()),
+                brep: k.serialize(self)?,
+                names: self.ports()?,
+                origin: self.origin.clone(),
+            };
+            let _ = self.ports.set(e);
+        }
+        Ok(self.ports.get().unwrap())
+    }
+}
 
 #[derive(Deserialize)]
 pub struct Part {
@@ -61,7 +106,12 @@ impl Part {
                     return Err("feature.duplicate_port".into());
                 }
             }
-            let op = operation(&profile, &f.kind, f.anchor.as_deref(), ports)?;
+            let mut op = operation(&profile, &f.kind, f.anchor.as_deref(), ports)?;
+            if let Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } =
+                &mut op
+            {
+                entities.clone_from(&self.profile);
+            }
             steps.push((f.id.clone(), op));
         }
         Ok(steps)
@@ -83,10 +133,12 @@ fn operation(
 ) -> Result<Operation> {
     let op = match kind {
         "extrude" => Operation::Extrude {
+            entities: vec![],
             profile: profile.to_vec(),
             height: take(&mut ports, "height")?,
         },
         "revolve" => Operation::Revolve {
+            entities: vec![],
             profile: profile.to_vec(),
             degrees: take(&mut ports, "angle_degrees")?,
         },
@@ -167,6 +219,7 @@ pub fn profile_steps(
         steps.push((
             "extrude".into(),
             Operation::Extrude {
+                entities: vec![],
                 profile: profile.to_vec(),
                 height,
             },
@@ -181,10 +234,34 @@ pub fn profile_steps(
     Ok(steps)
 }
 pub fn build(kernel: &impl Kernel, steps: Steps, previous: Option<&History>) -> Result<History> {
+    build_checked(kernel, steps, previous, || Ok(()))
+}
+pub fn build_checked(
+    kernel: &impl Kernel,
+    steps: Steps,
+    previous: Option<&History>,
+    checkpoint: impl FnMut() -> Result<()>,
+) -> Result<History> {
     if steps.is_empty() {
         return Err("feature.empty_part".into());
     }
-    Ok(History::evaluate(steps, previous, |parent, (_, op)| {
-        kernel.apply(parent, op)
-    })?)
+    History::run(
+        steps,
+        previous,
+        |id, op, parent| {
+            let origin = match op {
+                Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } => {
+                    (id.to_owned(), entities.clone())
+                }
+                _ => parent.ok_or("feature.missing_parent")?.origin.clone(),
+            };
+            Ok(Stage {
+                body: kernel.apply(parent.map(|s| &s.body), op)?,
+                origin,
+                ports: Default::default(),
+            })
+        },
+        |a, b| Ok(a.evidence(kernel)?.equivalent(b.evidence(kernel)?)),
+        checkpoint,
+    )
 }

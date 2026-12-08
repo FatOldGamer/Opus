@@ -213,6 +213,7 @@ version = "0.1.0"
 dependencies = [
  "opus-core",
  "opus-features",
+ "opus-graph",
  "opus-kernel",
  "opus-storage",
  "rusqlite",
@@ -252,6 +253,7 @@ version = "0.1.0"
 dependencies = [
  "opus-occt-sys",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -10,7 +10,7 @@ Gebruik op Windows x64 PowerShell 7, Python 3.14, Rust 1.89.0 (MSVC), Visual Stu
 python -m pip install -r legacy/phase0/requirements.txt
 & ./bench/prepare_m41_sdk.ps1 -Destination .cache/occt-m41
 cargo build --manifest-path product/Cargo.toml --workspace --release --locked
-python -B bench/qualify_m43.py .cache/m43-qualification
+python -B bench/qualify_m44.py .cache/m44-qualification
 ```
 
 De GitHub-workflow publiceert de gewone uitkomst én de negatieve controle als JSON. De CI-controle vergelijkt de echte afwijkingen met het gedocumenteerde legacy-register. De individuele contractstatussen blijven zichtbaar in beide rapporten. [Contracten en orakels](contracts/README.md) · [Meetarchief](evidence/README.md) · [Meetharnassen](bench/README.md)

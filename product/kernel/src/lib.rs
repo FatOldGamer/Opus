@@ -16,13 +16,40 @@ pub trait Kernel {
 }
 
 pub struct Body(opus_occt_sys::part::Shape);
+pub fn with_cancel<T>(flag: &std::sync::atomic::AtomicBool, run: impl FnOnce() -> T) -> T {
+    opus_occt_sys::part::with_cancel(flag, run)
+}
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq)]
+pub struct NamedPort {
+    pub indices: Vec<[usize; 2]>,
+    pub witness: Vec<[f64; 5]>,
+    pub history: Vec<HistoryRecord>,
+}
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct HistoryRecord {
+    pub deleted: bool,
+    pub retained: bool,
+    pub modified: Vec<[usize; 2]>,
+    pub generated: Vec<[usize; 2]>,
+}
+pub type NamedPorts = std::collections::BTreeMap<String, NamedPort>;
+impl Body {
+    pub fn ports(&self) -> Result<NamedPorts, KernelError> {
+        serde_json::from_slice(&self.0.ports()?).map_err(|_| KernelError::OperationFailed)
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operation {
+    Bisect {
+        x: f64,
+    },
     Extrude {
+        entities: Vec<String>,
         profile: Vec<[f64; 2]>,
         height: f64,
     },
     Revolve {
+        entities: Vec<String>,
         profile: Vec<[f64; 2]>,
         degrees: f64,
     },
@@ -84,12 +111,13 @@ impl Kernel for Occt {
         use opus_occt_sys::part::Shape;
         let body = || parent.map(|b| &b.0).ok_or(KernelError::InvalidDimensions);
         Ok(Body(match operation {
-            Operation::Extrude { profile, height } if parent.is_none() => {
-                Shape::sweep(profile, *height, false)?
-            }
-            Operation::Revolve { profile, degrees } if parent.is_none() => {
-                Shape::sweep(profile, *degrees, true)?
-            }
+            Operation::Bisect { x } => body()?.bisect(*x)?,
+            Operation::Extrude {
+                profile, height, ..
+            } if parent.is_none() => Shape::sweep(profile, *height, false)?,
+            Operation::Revolve {
+                profile, degrees, ..
+            } if parent.is_none() => Shape::sweep(profile, *degrees, true)?,
             Operation::Holes {
                 centers,
                 diameter,

@@ -51,8 +51,10 @@ def main(supported=(), extra_check=None):
         require([r['id'] for r in rows] == ids, f'{adapter}: replies differ from corpus')
         inputs.append([(r['id'], *(r[k] for k in keys)) for r in rows])
         if adapter == 'rust':
-            implemented = [r for r in rows if r['id'][:3] in supported]
-            remaining = [r for r in rows if r['id'][:3] not in supported]
+            def implemented_case(row):
+                return row['id'] in supported or row['id'][:3] in supported
+            implemented = [r for r in rows if implemented_case(r)]
+            remaining = [r for r in rows if not implemented_case(r)]
             require(all(r['passed'] and 'observed' in r and 'error' not in r and not r['differences']
                         for r in implemented), f"Failed implementation: {[r['id'] for r in implemented if not r['passed']]}")
             require(all(r.get('error') == {'type':'unsupported'} and r.get('status') == 'unsupported'

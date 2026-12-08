@@ -12,6 +12,10 @@ int opus_holes(const OpusShape *body, const OpusPoint *centers, size_t count, do
 int opus_edge_finish(const OpusShape *body, double size, int chamfer, int rear_top, OpusShape **out);
 int opus_measure(const OpusShape *body, OpusMeasure *out, OpusBytes *cylinders);
 int opus_serialize(const OpusShape *body, OpusBytes *out);
+int opus_ports(const OpusShape *body, OpusBytes *out);
+int opus_bisect(const OpusShape *body, double x, OpusShape **out);
+typedef struct { int (*poll)(const void *); const void *context; } OpusCancel;
+OpusCancel opus_set_cancel(OpusCancel next);
 void opus_shape_free(OpusShape *body);
 #ifdef __cplusplus
 }

@@ -2,6 +2,7 @@
 //! Parameter expressions and dimensions for Opus part documents.
 
 use serde::{Deserialize, Serialize};
+pub mod publication;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

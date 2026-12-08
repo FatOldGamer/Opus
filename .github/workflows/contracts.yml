@@ -31,7 +31,7 @@ jobs:
             ${{ runner.temp }}/normal.json
             ${{ runner.temp }}/injected.json
   rust:
-    name: Rust-workspace, C03/C04 en B-rep-diagnostiek
+    name: Rust-workspace, C05-onderdelen en C07-publicatie
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
-      - name: Bouw en kwalificeer M4.3
+      - name: Bouw en kwalificeer M4.4
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -50,9 +50,9 @@ jobs:
           cargo clippy --manifest-path product/Cargo.toml --workspace --all-targets --locked -- -D warnings
           cargo test --manifest-path product/Cargo.toml --workspace --release --locked
           cargo build --manifest-path product/Cargo.toml --workspace --release --locked
-          python -B bench/qualify_m43.py "$env:RUNNER_TEMP/m43"
+          python -B bench/qualify_m44.py "$env:RUNNER_TEMP/m44"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m43-windows
-          path: ${{ runner.temp }}/m43/
+          name: m44-windows
+          path: ${{ runner.temp }}/m44/

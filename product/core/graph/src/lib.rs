@@ -2,6 +2,8 @@
 //! A single-predecessor task chain for sequential body operations.
 //! Only a matching input key and the same immutable upstream result permit reuse.
 use std::rc::Rc;
+pub mod chain;
+pub mod ports;
 
 struct Node<K, V> {
     key: K,

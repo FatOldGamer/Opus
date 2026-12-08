@@ -3,7 +3,9 @@ use opus_kernel::{Kernel, Occt};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 mod contracts;
+mod cutoff;
 mod parts;
+mod publication;
 use serde_json::Value;
 use std::error::Error;
 use std::ffi::OsString;
@@ -60,6 +62,10 @@ fn dispatch(job: Job) -> Row {
     let result = match job.id.split_once('/').map(|(family, _)| family) {
         Some("C01") => Some(contracts::parameters(job.input)),
         Some("C03" | "C04") => Some(parts::run(job.input)),
+        Some("C05") if !matches!(job.id.as_str(), "C05/assembly" | "C05/drawings") => {
+            Some(cutoff::run(job.input))
+        }
+        Some("C07") => Some(publication::run(job.input)),
         Some("C08") => Some(contracts::storage(job.input)),
         _ => None,
     };

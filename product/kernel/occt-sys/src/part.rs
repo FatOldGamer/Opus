@@ -1,6 +1,41 @@
 use super::{Bytes, Error, NativeBytes};
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicBool, Ordering};
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Cancel {
+    poll: Option<extern "C" fn(*const c_void) -> i32>,
+    context: *const c_void,
+}
+extern "C" fn poll(p: *const c_void) -> i32 {
+    // SAFETY: with_cancel retains the borrowed AtomicBool throughout the synchronous native call.
+    i32::from(unsafe { &*p.cast::<AtomicBool>() }.load(Ordering::Acquire))
+}
+pub fn with_cancel<T>(flag: &AtomicBool, run: impl FnOnce() -> T) -> T {
+    // SAFETY: the atomic flag is valid for this entire scope and can be polled from any OCCT worker.
+    unsafe {
+        scoped_cancel(
+            Cancel {
+                poll: Some(poll),
+                context: std::ptr::from_ref(flag).cast(),
+            },
+            run,
+        )
+    }
+}
+unsafe fn scoped_cancel<T>(callback: Cancel, run: impl FnOnce() -> T) -> T {
+    struct Reset(Cancel);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            // SAFETY: restore the previous thread-local callback before its enclosing guard expires.
+            unsafe { opus_set_cancel(self.0) };
+        }
+    }
+    // SAFETY: callbacks cannot escape this thread-local scope; OCCT joins its work before returning.
+    let _reset = Reset(unsafe { opus_set_cancel(callback) });
+    run()
+}
 
 #[repr(C)]
 #[derive(Default)]
@@ -13,6 +48,9 @@ struct Metrics {
 }
 
 unsafe extern "C" {
+    fn opus_set_cancel(next: Cancel) -> Cancel;
+    fn opus_ports(body: *const c_void, out: *mut Bytes) -> i32;
+    fn opus_bisect(body: *const c_void, x: f64, out: *mut *mut c_void) -> i32;
     fn opus_sweep(
         points: *const [f64; 2],
         n: usize,
@@ -88,6 +126,14 @@ pub struct Measurement {
 }
 
 impl Shape {
+    pub fn ports(&self) -> Result<Vec<u8>, Error> {
+        // SAFETY: the live body is borrowed and the output buffer belongs to its RAII wrapper.
+        bytes(|out| unsafe { opus_ports(self.0.as_ptr(), out) })
+    }
+    pub fn bisect(&self, x: f64) -> Result<Self, Error> {
+        // SAFETY: synchronous native call returning an independently owned shape.
+        shape(|out| unsafe { opus_bisect(self.0.as_ptr(), x, out) })
+    }
     pub fn sweep(points: &[[f64; 2]], amount: f64, revolve: bool) -> Result<Self, Error> {
         // SAFETY: the point array and output slot remain valid throughout the call.
         shape(|out| unsafe {
@@ -144,5 +190,34 @@ impl Shape {
             valid: m.valid != 0,
             holes,
         })
+    }
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    #[test]
+    fn occt_interrupts_running_cut_and_preserves_input() {
+        let stock =
+            Shape::sweep(&[[0., 0.], [40., 0.], [40., 24.], [0., 24.]], 10., false).unwrap();
+        let original = stock.brep().unwrap();
+        let count = AtomicUsize::new(0);
+        extern "C" fn cancel_on_second_poll(context: *const c_void) -> i32 {
+            // SAFETY: the test lends its counter until the synchronous boolean returns.
+            let count = unsafe { &*context.cast::<AtomicUsize>() };
+            i32::from(count.fetch_add(1, Ordering::Relaxed) >= 1)
+        }
+        let callback = Cancel {
+            poll: Some(cancel_on_second_poll),
+            context: std::ptr::from_ref(&count).cast(),
+        };
+        let cut = || stock.holes(&[[10., 10.], [20., 10.], [30., 10.]], 2., None);
+        // SAFETY: the callback borrows only the live atomic counter and cannot unwind.
+        let interrupted = unsafe { scoped_cancel(callback, cut) };
+        assert!(count.load(Ordering::Relaxed) >= 2);
+        assert!(interrupted.is_err());
+        assert_eq!(stock.brep().unwrap(), original);
+        assert!(cut().unwrap().measure().unwrap().valid);
     }
 }
