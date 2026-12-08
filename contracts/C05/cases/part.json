@@ -1,5 +1,70 @@
 {
-  "graph": "part",
-  "before": 0,
-  "after": 1
+  "source_id": "bron",
+  "source_revisions": [
+    {
+      "body": [
+        0
+      ],
+      "datum": 0
+    },
+    {
+      "body": [
+        1
+      ],
+      "datum": 0
+    }
+  ],
+  "rules": {
+    "extend": {
+      "body": [
+        "append",
+        [
+          "arg",
+          0
+        ],
+        [
+          "parameter"
+        ]
+      ]
+    },
+    "mesh": {
+      "data": [
+        "list",
+        "mesh",
+        [
+          "arg",
+          0
+        ]
+      ]
+    },
+    "datum": {
+      "ref": [
+        "list",
+        "vlak",
+        [
+          "arg",
+          0
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    ["feature0",["bron.body"],"extend",0],
+    ["feature1",["feature0.body"],"extend",1],
+    ["feature2",["feature1.body"],"extend",2],
+    ["feature3",["feature2.body"],"extend",3],
+    ["feature4",["feature3.body"],"extend",4],
+    ["feature5",["feature4.body"],"extend",5],
+    ["feature6",["feature5.body"],"extend",6],
+    ["feature7",["feature6.body"],"extend",7],
+    ["feature8",["feature7.body"],"extend",8],
+    ["feature9",["feature8.body"],"extend",9],
+    ["feature10",["feature9.body"],"extend",10],
+    ["feature11",["feature10.body"],"extend",11],
+    ["mesh",["feature11.body"],"mesh",0],
+    ["datum0",["bron.datum"],"datum",0],
+    ["datum1",["bron.datum"],"datum",1],
+    ["datum2",["bron.datum"],"datum",2],
+    ["datum3",["bron.datum"],"datum",3]
+  ]
 }

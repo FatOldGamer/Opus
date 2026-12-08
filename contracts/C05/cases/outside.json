@@ -1,4 +1,178 @@
 {
-  "transition": "outside",
-  "variant": 0
+  "documents": [
+    {
+      "title": "Independent exact port oracle",
+      "parameters": [],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 80.0,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 80.0,
+            "y": 52.0
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 52.0
+          }
+        ],
+        "lines": [],
+        "circles": [],
+        "constraints": []
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Stock",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              12.0
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Outside",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              140.0
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              2.0
+            ],
+            [
+              "depth",
+              2.0
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Dependent fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              1.0
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "Independent exact port oracle",
+      "parameters": [],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 80.0,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 80.0,
+            "y": 52.0
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 52.0
+          }
+        ],
+        "lines": [],
+        "circles": [],
+        "constraints": []
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Stock",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              12.0
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Outside",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              121.0
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              2.0
+            ],
+            [
+              "depth",
+              2.0
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Dependent fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              1.0
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    }
+  ]
 }

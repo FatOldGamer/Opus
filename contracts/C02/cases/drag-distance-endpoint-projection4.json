@@ -1,6 +1,5 @@
 {
-  "drag": "distance-endpoint-projection",
-  "source": {
+  "points": {
     "A": [
       0,
       0
@@ -8,11 +7,38 @@
     "B": [
       10,
       0
-    ],
-    "length": 10
+    ]
   },
-  "offset": [
-    6,
-    9
-  ]
+  "lines": {},
+  "circles": {},
+  "constraints": [
+    [
+      null,
+      "fix",
+      [
+        "A"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      null,
+      "distance",
+      [
+        "A",
+        "B"
+      ],
+      10
+    ]
+  ],
+  "pointer": {
+    "point": "B",
+    "target_mm": [
+      16,
+      9
+    ],
+    "tolerance_mm": 1e-06
+  }
 }

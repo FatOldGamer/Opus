@@ -1,6 +1,5 @@
 {
-  "drag": "tangent-circle-stays-on-accepted-side",
-  "source": {
+  "points": {
     "A": [
       0,
       0
@@ -12,11 +11,67 @@
     "O": [
       4,
       2
-    ],
-    "radius": 2
+    ]
   },
-  "offset": [
-    3,
-    5
-  ]
+  "lines": {
+    "L": [
+      "A",
+      "B"
+    ]
+  },
+  "circles": {
+    "C": [
+      "O",
+      2
+    ]
+  },
+  "constraints": [
+    [
+      null,
+      "fix",
+      [
+        "A"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      null,
+      "fix",
+      [
+        "B"
+      ],
+      [
+        10,
+        0
+      ]
+    ],
+    [
+      null,
+      "radius",
+      [
+        "C"
+      ],
+      2
+    ],
+    [
+      null,
+      "tangent",
+      [
+        "L",
+        "C"
+      ],
+      null
+    ]
+  ],
+  "pointer": {
+    "point": "O",
+    "target_mm": [
+      7,
+      7
+    ],
+    "tolerance_mm": 1e-06
+  }
 }

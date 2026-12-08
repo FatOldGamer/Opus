@@ -1,5 +1,164 @@
 {
-  "offset": 10.1,
-  "missing_second": false,
-  "clearance": 0.11
+  "design": {
+    "title": "Controlled block x=10.1 mm",
+    "definitions": [
+      {
+        "id": "test:block-a",
+        "kind": "block",
+        "bounds": [
+          0.0,
+          0.0,
+          0.0,
+          10.0,
+          10.0,
+          10.0
+        ],
+        "bore_radius": 0.0
+      },
+      {
+        "id": "test:block-b",
+        "kind": "block",
+        "bounds": [
+          0.0,
+          0.0,
+          0.0,
+          10.0,
+          10.0,
+          10.0
+        ],
+        "bore_radius": 0.0
+      }
+    ],
+    "occurrences": [
+      {
+        "id": "block:a",
+        "definition_id": "test:block-a",
+        "module": "collision",
+        "pose": {
+          "translation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      {
+        "id": "block:b",
+        "definition_id": "test:block-b",
+        "module": "collision",
+        "pose": {
+          "translation": [
+            10.1,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      }
+    ],
+    "grounded": {
+      "collision": {
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    },
+    "joints": [
+      {
+        "id": "block:a:fixed",
+        "parent": "collision",
+        "child": "block:a",
+        "kind": "fixed",
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "value": null,
+        "limits": null,
+        "rotation": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "id": "block:b:fixed",
+        "parent": "collision",
+        "child": "block:b",
+        "kind": "fixed",
+        "offset": [
+          10.1,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "value": null,
+        "limits": null,
+        "rotation": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    ],
+    "couplings": []
+  },
+  "clearance": 0.11,
+  "missing_definitions": []
 }

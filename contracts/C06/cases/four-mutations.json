@@ -1,9 +1,668 @@
 {
-  "series": 2,
+  "documents": [
+    {
+      "title": "Reference mutations",
+      "parameters": [],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "B",
+            "x": 30,
+            "y": 0
+          },
+          {
+            "id": "C",
+            "x": 30,
+            "y": 10
+          },
+          {
+            "id": "D",
+            "x": 20,
+            "y": 10
+          },
+          {
+            "id": "E",
+            "x": 20,
+            "y": 20
+          },
+          {
+            "id": "F",
+            "x": 0,
+            "y": 20
+          }
+        ],
+        "lines": [],
+        "circles": [],
+        "constraints": []
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "features": [
+        {
+          "id": "Stock",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              10.0
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "Reference mutations",
+      "parameters": [],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 7,
+            "y": 0
+          },
+          {
+            "id": "B",
+            "x": 12,
+            "y": 0
+          },
+          {
+            "id": "C",
+            "x": 12,
+            "y": 8
+          },
+          {
+            "id": "D",
+            "x": 7,
+            "y": 8
+          }
+        ],
+        "lines": [],
+        "circles": [],
+        "constraints": []
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Stock",
+          "kind": "revolve",
+          "values": [
+            [
+              "angle_degrees",
+              180.0
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        }
+      ]
+    }
+  ],
   "mutations": [
-    "resize",
-    "shift_alias",
-    "split_edge",
-    "close_or_open_revolution"
+    {
+      "document_index": 0,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 0.0,
+              "y": 0.0
+            },
+            {
+              "id": "B",
+              "x": 30.0,
+              "y": 0.0
+            },
+            {
+              "id": "C",
+              "x": 30.0,
+              "y": 10.0
+            },
+            {
+              "id": "D",
+              "x": 20.0,
+              "y": 10.0
+            },
+            {
+              "id": "E",
+              "x": 20.0,
+              "y": 20.0
+            },
+            {
+              "id": "F",
+              "x": 0.0,
+              "y": 20.0
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "extrude",
+            "values": [
+              [
+                "height",
+                10.0
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "edge"
+      ],
+      "primary_reference": "edge"
+    },
+    {
+      "document_index": 0,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 0.0,
+              "y": 10.0
+            },
+            {
+              "id": "B",
+              "x": 10.0,
+              "y": 0.0
+            },
+            {
+              "id": "C",
+              "x": 30.0,
+              "y": 0.0
+            },
+            {
+              "id": "D",
+              "x": 30.0,
+              "y": 10.0
+            },
+            {
+              "id": "E",
+              "x": 20.0,
+              "y": 20.0
+            },
+            {
+              "id": "F",
+              "x": 0.0,
+              "y": 20.0
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "extrude",
+            "values": [
+              [
+                "height",
+                10.0
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "edge"
+      ],
+      "primary_reference": "edge"
+    },
+    {
+      "document_index": 0,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 0.0,
+              "y": 0.0
+            },
+            {
+              "id": "B",
+              "x": 30.0,
+              "y": 0.0
+            },
+            {
+              "id": "C",
+              "x": 30.0,
+              "y": 10.0
+            },
+            {
+              "id": "D",
+              "x": 20.0,
+              "y": 10.0
+            },
+            {
+              "id": "E",
+              "x": 20.0,
+              "y": 20.0
+            },
+            {
+              "id": "F",
+              "x": 0.0,
+              "y": 20.0
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "extrude",
+            "values": [
+              [
+                "height",
+                10.0
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "bottom:A→B"
+      ],
+      "primary_reference": "bottom:A→B",
+      "cut": {
+        "x": 15.0,
+        "y": 0.0,
+        "diameter": 6.0
+      }
+    },
+    {
+      "document_index": 1,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 7.0,
+              "y": 0.0
+            },
+            {
+              "id": "B",
+              "x": 12.0,
+              "y": 0.0
+            },
+            {
+              "id": "C",
+              "x": 12.0,
+              "y": 8.0
+            },
+            {
+              "id": "D",
+              "x": 7.0,
+              "y": 8.0
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "revolve",
+            "values": [
+              [
+                "angle_degrees",
+                360
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "swept:B→C",
+        "end"
+      ],
+      "primary_reference": "end"
+    },
+    {
+      "document_index": 0,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 0.0,
+              "y": 0.0625
+            },
+            {
+              "id": "B",
+              "x": 30.9375,
+              "y": 0.0625
+            },
+            {
+              "id": "C",
+              "x": 30.9375,
+              "y": 10.375
+            },
+            {
+              "id": "D",
+              "x": 20.625,
+              "y": 10.375
+            },
+            {
+              "id": "E",
+              "x": 20.625,
+              "y": 20.6875
+            },
+            {
+              "id": "F",
+              "x": 0.0,
+              "y": 20.6875
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "A"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "extrude",
+            "values": [
+              [
+                "height",
+                10.0
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "edge"
+      ],
+      "primary_reference": "edge"
+    },
+    {
+      "document_index": 0,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 0.0,
+              "y": 10.375
+            },
+            {
+              "id": "B",
+              "x": 10.3125,
+              "y": 0.0625
+            },
+            {
+              "id": "C",
+              "x": 30.9375,
+              "y": 0.0625
+            },
+            {
+              "id": "D",
+              "x": 30.9375,
+              "y": 10.375
+            },
+            {
+              "id": "E",
+              "x": 20.625,
+              "y": 20.6875
+            },
+            {
+              "id": "F",
+              "x": 0.0,
+              "y": 20.6875
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "A"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "extrude",
+            "values": [
+              [
+                "height",
+                10.0
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "edge"
+      ],
+      "primary_reference": "edge"
+    },
+    {
+      "document_index": 0,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 0.0,
+              "y": 0.0625
+            },
+            {
+              "id": "B",
+              "x": 30.9375,
+              "y": 0.0625
+            },
+            {
+              "id": "C",
+              "x": 30.9375,
+              "y": 10.375
+            },
+            {
+              "id": "D",
+              "x": 20.625,
+              "y": 10.375
+            },
+            {
+              "id": "E",
+              "x": 20.625,
+              "y": 20.6875
+            },
+            {
+              "id": "F",
+              "x": 0.0,
+              "y": 20.6875
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "A"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "extrude",
+            "values": [
+              [
+                "height",
+                10.0
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "bottom:A→B"
+      ],
+      "primary_reference": "bottom:A→B",
+      "cut": {
+        "x": 15.46875,
+        "y": 0.0625,
+        "diameter": 6.1875
+      }
+    },
+    {
+      "document_index": 1,
+      "edited_document": {
+        "title": "Reference mutations",
+        "parameters": [],
+        "sketch": {
+          "points": [
+            {
+              "id": "A",
+              "x": 7.21875,
+              "y": 0.0625
+            },
+            {
+              "id": "B",
+              "x": 12.375,
+              "y": 0.0625
+            },
+            {
+              "id": "C",
+              "x": 12.375,
+              "y": 8.3125
+            },
+            {
+              "id": "D",
+              "x": 7.21875,
+              "y": 8.3125
+            }
+          ],
+          "lines": [],
+          "circles": [],
+          "constraints": []
+        },
+        "profile": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "features": [
+          {
+            "id": "Stock",
+            "kind": "revolve",
+            "values": [
+              [
+                "angle_degrees",
+                81
+              ]
+            ],
+            "anchor": null,
+            "suppressed": false
+          }
+        ]
+      },
+      "references": [
+        "swept:B→C",
+        "end"
+      ],
+      "primary_reference": "end"
+    }
   ]
 }

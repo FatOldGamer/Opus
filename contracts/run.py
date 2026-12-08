@@ -9,6 +9,11 @@ import subprocess
 import sys
 import tempfile
 
+if __package__:
+    from .portable import validate
+else:
+    from portable import validate
+
 ROOT = Path(__file__).resolve().parent
 CONTRACTS = tuple(f'C{i:02}' for i in range(1, 14))
 
@@ -62,7 +67,12 @@ def main():
             raw = p.read_bytes()
             hashes[key] = {'case_sha256': hashlib.sha256(raw).hexdigest(),
                            'expected_sha256': hashlib.sha256(oracle.read_bytes()).hexdigest()}
-            jobs.append({'id': key, 'case': json.loads(raw)})
+            case = json.loads(raw)
+            try:
+                validate(family, case)
+            except (TypeError, KeyError, ValueError) as exc:
+                raise ValueError(f'{key}: {exc}') from exc
+            jobs.append({'id': key, 'case': case})
             oracles[key] = json.loads(oracle.read_bytes())
     commit, dirty = git('rev-parse','HEAD'), bool(git('status','--porcelain'))
     with tempfile.TemporaryDirectory() as tmp:

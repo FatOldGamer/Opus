@@ -1,16 +1,98 @@
 {
-  "links": [
-    [
-      "a",
-      "b",
-      2,
-      1
-    ],
-    [
-      "b",
-      "a",
-      0.25,
-      1
-    ]
+  "grounded": {
+    "g": {
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "joints": [
+    {
+      "id": "a",
+      "parent": "g",
+      "child": "a",
+      "kind": "slider",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "value": null,
+      "limits": null,
+      "rotation": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "b",
+      "parent": "g",
+      "child": "b",
+      "kind": "slider",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "value": null,
+      "limits": null,
+      "rotation": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "couplings": [
+    {
+      "id": "0",
+      "first": "a",
+      "second": "b",
+      "ratio": 2,
+      "offset": 1
+    },
+    {
+      "id": "1",
+      "first": "b",
+      "second": "a",
+      "ratio": 0.25,
+      "offset": 1
+    }
   ]
 }

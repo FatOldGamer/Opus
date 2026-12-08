@@ -1,7 +1,86 @@
 {
-  "offset": [
-    7,
-    0,
-    0
-  ]
+  "grounded": {
+    "g": {
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "joints": [
+    {
+      "id": "guide",
+      "parent": "g",
+      "child": "shoe",
+      "kind": "slider",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "value": null,
+      "limits": [
+        0,
+        12
+      ],
+      "rotation": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "stop",
+      "parent": "g",
+      "child": "shoe",
+      "kind": "fixed",
+      "offset": [
+        7,
+        0,
+        0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "value": null,
+      "limits": null,
+      "rotation": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "couplings": []
 }

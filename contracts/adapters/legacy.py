@@ -20,6 +20,7 @@ if (ROOT/'bench/phase1').is_dir():
     phase1.__path__.append(str(ROOT/'bench/phase1'))
 from phase1 import model, features, references, storage
 from phase1.sketch import Constraint, Point, Line, Circle, Sketch, solve
+from materialized import cutoff, mutation_readout, publication, joints, collision, drawing
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.GeomAbs import GeomAbs_Cylinder
 from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE
@@ -42,15 +43,35 @@ def parameters(c, tmp):
 
 
 def sketch(c, tmp):
-    if 'drag' in c:
-        from phase5.sketch_solver.solver_baseline import drag
-        row = drag({'source':c['source'],'pointer_offsets':[c['offset']]}, c['drag'], 0, 1e-6)
-        return {'point':row['result_mm'],'anchor_ok':row['constraints_preserved']}
     constraints = [Constraint(kind,tuple(refs),tuple(v[0]) if v and isinstance(v[0],list) else v[0] if v else None,id)
                    for id,kind,refs,*v in c['constraints']]
     s = Sketch(tuple(Point(k,*v) for k,v in c['points'].items()),
                tuple(Line(k,*v) for k,v in c.get('lines',{}).items()),
                tuple(Circle(k,*v) for k,v in c.get('circles',{}).items()),tuple(constraints))
+    if 'pointer' in c:
+        pointer = c['pointer']
+        key, xy = pointer['point'], pointer['target_mm']
+        seeded = replace(s,points=tuple(Point(p.id,*xy) if p.id==key else p for p in s.points))
+        solved = solve(seeded)
+        accepted = []
+        for constraint in s.constraints:
+            ids, value = constraint.refs, constraint.value
+            if constraint.kind=='fix':
+                residual = math.dist(solved.points[ids[0]], value)
+            elif constraint.kind=='distance':
+                residual = abs(math.dist(*(solved.points[k] for k in ids))-value)
+            elif constraint.kind=='radius':
+                residual = abs(solved.radii[ids[0]]-value)
+            elif constraint.kind=='tangent':
+                a,b = (solved.points[n] for n in c['lines'][ids[0]])
+                center = solved.points[c['circles'][ids[1]][0]]
+                vx,vy = b[0]-a[0], b[1]-a[1]
+                distance = abs(vx*(center[1]-a[1])-vy*(center[0]-a[0]))/math.hypot(vx,vy)
+                residual = abs(distance-solved.radii[ids[1]])
+            else:
+                raise ValueError(constraint.kind)
+            accepted.append(residual <= pointer['tolerance_mm'])
+        return {'point':solved.points[key],'anchor_ok':all(accepted)}
     if 'edit' in c:
         first = solve(s)
         name, val = c['edit']
@@ -102,33 +123,8 @@ def part(c,tmp):
     return {'incremental':plate_result(inc),'full':plate_result(full),'same_measure':inc.measure==full.measure}
 
 
-def cutoff(c,tmp):
-    if 'metadata' in c:
-        from phase1.verify_output_ports_a5 import _metadata
-        g=_metadata(c['metadata'],c['variant'])
-        return {'equal':g['decision']=='equal','independent_differences':g['independent_differences']}
-    if 'transition' in c:
-        from phase1.verify_output_ports_a5 import _sequence
-        rows=_sequence(c['transition'],c['variant'])
-        gates=[g for r in rows for g in r['gates']]
-        return {'observed':bool(gates) and all(r['result_matches_rebuild'] for r in rows),
-                'false_equal':sum(g['decision']=='equal' and not g['oracle_equal'] for g in gates),
-                'missed':sum(g['decision']!='equal' and g['oracle_equal'] for g in gates)}
-    import graafproef
-    graph=getattr(graafproef,c['graph'])()
-    before=graph.full(c['before'])
-    full=graph.full(c['after'])
-    result={}
-    parity=[]
-    for name in ('coarse','fine','reverse'):
-        values,executed=graph.replay(before,c['after'],coarse=name=='coarse',reverse=name=='reverse')
-        result[name]=len(executed)
-        parity.append(values==full)
-    return {**result,'parity':all(parity)}
-
-
 def reference(c,tmp):
-    from phase1.verify_references import mutation_corpus, _document, _sketch
+    from phase1.verify_references import _document, _sketch
     if 'stock' in c:
         doc=_document(c['stock'],'extrude',c['height'])
         base=model.evaluate(doc)
@@ -139,31 +135,7 @@ def reference(c,tmp):
             stage=features.hole(stage,*c['hole'])
         inspected=references.inspect_reference(stage,ref,TopAbs_EDGE)
         return {'status':inspected.status,'lengths':sorted(d.measure for d in inspected.descriptors)}
-    if c['mutations']!=['resize','shift_alias','split_edge','close_or_open_revolution']:
-        raise ValueError('Onbekende mutatiereeks')
-    return mutation_corpus(4*c['series'],strict=False)
-
-
-def publication(c,tmp):
-    from phase0.model import Workspace, Params, evaluate
-    w=Workspace()
-    revisions, widths, outcomes=[],[],[]
-    for action,width in c['edits']:
-        p=Params(width=width)
-        if action=='supersede':
-            old=w.begin(p)
-            prepared=evaluate(p,previous=old.base)
-            w.begin(w.current.params)
-            result=w.commit(old,prepared)
-        elif action=='cancel':
-            edit=w.begin(p)
-            result=w.commit(edit,evaluate(p,previous=edit.base),cancel=lambda:True)
-        else:
-            result=w.apply(p)
-        revisions.append(w.current.revision)
-        widths.append(w.current.params.width)
-        outcomes.append(result.status)
-    return dict(revisions=revisions,widths=widths,outcomes=outcomes)
+    return mutation_readout(c)
 
 
 def persistence(c,tmp):
@@ -194,60 +166,6 @@ def persistence(c,tmp):
             except model.ModelError as e:
                 code={errno.ENOSPC:'storage.full',errno.EINTR:'storage.interrupted'}[e.__cause__.errno]
     return {'preserved':storage.load(path)==wanted,'error':code}
-
-
-def joints(c,tmp):
-    from phase2.joints import Joint, Coupling, Pose, solve
-    if 'links' in c:
-        js=[Joint(k,'g',k,'slider') for k in ('a','b')]
-        links=[Coupling(str(i),*v) for i,v in enumerate(c['links'])]
-    else:
-        js=[Joint('guide','g','shoe','slider',limits=(0,12)),Joint('stop','g','shoe',offset=tuple(c['offset']))]
-        links=[]
-    result=solve({'g':Pose()},tuple(js),tuple(links))
-    return {'status':result.status,'values':result.values,'code':next((d.code for d in result.diagnostics),None)}
-
-
-def collision(c,tmp):
-    from phase2 import fixtures, storage
-    from phase2.model import Assembly
-    p=tmp/'contact.opusasm'
-    storage.create(p,fixtures.collision_case(c['offset']),missing=(fixtures.COLLISION_B_DEFINITION,) if c['missing_second'] else ())
-    with Assembly(p) as asm:
-        rows=list(asm.collisions(clearance=c['clearance']))
-        return {**asdict(rows[0]),'pairs':len(rows)}
-
-
-def drawing(c,tmp):
-    from phase2 import fixtures as af, storage as ast
-    from phase2.model import Assembly
-    from phase3 import fixtures as df, workbench
-    from phase3.vault import Vault
-    vault=Vault(tmp/'draw.vault')
-    path=tmp/'a.opusasm'
-    ast.create(path,af.assembly(c['assembly']))
-    with Assembly(path) as a:
-        plan=df.analytic_plan(a)
-    out={k:[] for k in ('strokes','layers','dimensions','footprints','pinned')}
-    for index,x in enumerate(c['offsets']):
-        if index:
-            with Assembly(path) as a:
-                a.edit_joint(af.FIRST_SLED,x)
-                a.save()
-        revision=vault.pin(path,'drawing',expected=revision.id if index else None)
-        drawn=workbench.prepare(vault,revision,plan,with_step=False).drawing
-        top=drawn.views['a01-top']
-        out['dimensions'].append(drawn.dimensions['a01-sled-x'].value)
-        out['layers'].append(sorted({line.kind for line in top.lines}))
-        xs,ys=zip(*(p for line in top.lines for p in line.points))
-        out['footprints'].append([min(xs),max(xs),min(ys),max(ys)])
-        # Left vertical section wall of the sled, identified by its drawing ordinate.
-        walls=[sorted(line.points) for line in drawn.views['a01-section'].lines if line.kind=='section'
-               and len(line.points)==2 and line.points[0][0]==line.points[1][0]
-               and sorted(p[1] for p in line.points)==[142,152]]
-        out['strokes'].append(min(walls,default=[]))
-        out['pinned'].append(drawn.revision==revision.id)
-    return out
 
 
 def exchange(c,tmp):
