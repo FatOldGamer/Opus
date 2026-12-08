@@ -1,0 +1,9 @@
+[package]
+name = "opus-kernel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+opus-occt-sys.workspace = true

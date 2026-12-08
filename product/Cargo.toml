@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["core", "core/graph", "scheduler", "kernel", "kernel/occt-sys", "sketch", "features", "references", "storage", "cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[workspace.dependencies]
+opus-kernel = { path = "kernel" }
+opus-occt-sys = { path = "kernel/occt-sys" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+cc = "1"

@@ -1,0 +1,9 @@
+[package]
+name = "opus-occt-sys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+cc.workspace = true

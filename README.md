@@ -1,9 +1,16 @@
 # Opus
 
-De bevroren Python-bron staat onder `legacy/`. De nieuwe productdomeinen staan onder `product/`. De Rust-werkruimte heeft in deze stap nog geen crates.
+De bevroren Python-bron staat onder `legacy/`. De Rust-workspace in `product/` bevat tien crates. De CLI leest adapterprotocol v1. De geometriekern kan via de C++-shim een OCCT-doos bouwen en als B-rep teruggeven.
 
 ## Bouwen en toetsen
 
-Gebruik in een schone checkout een Python 3.14-omgeving op Windows. Installeer de vastgezette kernelbinding met `python -m pip install -r legacy/phase0/requirements.txt` of installeer de checkout bewerkbaar met `python -m pip install -e .` in een omgeving buiten de repository. Voer de suite uit met `python -B contracts/run.py`. JSON gaat naar stdout. De contractsuite ondersteunt lokale adapters via een bestandsprotocol. Het meetharnas en zijn Python-imports veronderstellen een broncheckout. De Cargo-werkruimte is controleerbaar met `cargo metadata --no-deps --format-version 1`.
+Gebruik op Windows x64 PowerShell 7, Python 3.14, Rust 1.89.0 (MSVC), Visual Studio C++ Build Tools, CMake, Ninja en 7-Zip. Vanuit een schone checkout met een actieve Python-omgeving bouw en toets je beide routes met de volgende commando's. Kies voor een herhaling een nieuwe uitvoermap.
+
+```powershell
+python -m pip install -r legacy/phase0/requirements.txt
+& ./bench/prepare_m41_sdk.ps1 -Destination .cache/occt-m41
+cargo build --manifest-path product/Cargo.toml --workspace --release --locked
+python -B bench/qualify_m41.py .cache/m41-qualification
+```
 
 De GitHub-workflow publiceert de gewone uitkomst én de negatieve controle als JSON. De CI-controle vergelijkt de echte afwijkingen met het gedocumenteerde legacy-register. De individuele contractstatussen blijven zichtbaar in beide rapporten. [Contracten en orakels](contracts/README.md) · [Meetarchief](evidence/README.md) · [Meetharnassen](bench/README.md)

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "C02/drag-tangent-circle-stays-on-accepted-side1",
+    "fields": [
+      "point"
+    ],
+    "cause": "Initialisatie op de cursorpositie verliest de geaccepteerde raaklijntak.",
+    "resolve_by": "M4.5, uiterlijk stap 6"
+  },
+  {
+    "id": "C02/drag-tangent-circle-stays-on-accepted-side2",
+    "fields": [
+      "point"
+    ],
+    "cause": "Initialisatie op de cursorpositie verliest de geaccepteerde raaklijntak.",
+    "resolve_by": "M4.5, uiterlijk stap 6"
+  },
+  {
+    "id": "C02/drag-tangent-circle-stays-on-accepted-side4",
+    "fields": [
+      "point"
+    ],
+    "cause": "Initialisatie op de cursorpositie verliest de geaccepteerde raaklijntak.",
+    "resolve_by": "M4.5, uiterlijk stap 6"
+  }
+]

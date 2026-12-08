@@ -4,6 +4,8 @@ Voer `python contracts/run.py --adapter legacy --out resultaat.json` uit vanuit 
 
 ## Adapterprotocol versie 1
 
+`--adapter rust` kiest de releasebinary van de productworkspace. De adapter meldt een nog niet geïmplementeerde job met precies `{"error":{"type":"unsupported"}}` naast ID en tijd. De runner telt deze apart onder `counts.unsupported`. Exitcode 3 betekent dat alleen niet-ondersteunde jobs openstaan. Bij een inhoudelijke fout is de exitcode 1. De registers in `deviations/` beschrijven de vijf bekende legacy-afwijkingen en de drie toegestane sleepafwijkingen voor een toekomstige Rust-solve. Het rapport toont welke daarvan werkelijk optraden.
+
 Een extern programma krijgt twee positionele bestandspaden voor aanvraag en antwoord. De aanvraag bevat `schema`, `seed` en een geordende lijst `jobs`. Elke job krijgt uitsluitend zijn unieke ID in de vorm Cnn/naam en het JSON-object `case`. Het antwoord bevat een lijst `rows` in dezelfde volgorde. Elke rij bevat `id`, gemeten `seconds` en een object `observed` of een `error` met type en bericht. Alleen de runner leest de verwachtingen. Een Rust-programma kan rechtstreeks als waarde van `--adapter` worden meegegeven.
 
 Een sleutel onder `fields` adresseert een veld via door schuine strepen gescheiden sleutels. De vergelijking geldt recursief voor het volledige geadresseerde object of de lijst. Alle waarden zijn exact behalve de afzonderlijk opgegeven absolute toleranties. Voor toleranties op een lijst geldt de grens per numerieke component. Een ontbrekend veld faalt. Tijden zijn diagnostiek. Deze cases bevatten geen prestatiedrempels of Windows-topologiemetingen.
