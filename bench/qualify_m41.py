@@ -27,7 +27,7 @@ def require(value, message):
         raise ValueError(message)
 
 
-def main():
+def main(supported=(), extra_check=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path, help='new directory outside the tracked tree')
     out = parser.parse_args().output.resolve()
@@ -51,10 +51,14 @@ def main():
         require([r['id'] for r in rows] == ids, f'{adapter}: replies differ from corpus')
         inputs.append([(r['id'], *(r[k] for k in keys)) for r in rows])
         if adapter == 'rust':
+            implemented = [r for r in rows if r['id'][:3] in supported]
+            remaining = [r for r in rows if r['id'][:3] not in supported]
+            require(all(r['passed'] and 'observed' in r and 'error' not in r and not r['differences']
+                        for r in implemented), f"Failed implementation: {[r['id'] for r in implemented if not r['passed']]}")
             require(all(r.get('error') == {'type':'unsupported'} and r.get('status') == 'unsupported'
                         and r['passed'] is False and 'observed' not in r and not r['differences']
-                        for r in rows), 'Invalid skeleton reply')
-            require(report['counts'] == {'passed':0,'failed':0,'unsupported':67}
+                        for r in remaining), 'Invalid unsupported reply')
+            require(report['counts'] == {'passed':len(implemented),'failed':0,'unsupported':len(remaining)}
                     and report['passed'] is False, 'Incorrect unsupported accounting')
         else:
             registered = {r['id'] for r in json.loads((ROOT/'contracts/deviations/legacy.json').read_bytes())}
@@ -80,12 +84,13 @@ def main():
         require(same and reported == digest(rust), f'Different B-rep on box {i}')
     require(boxes[0]['rust_sha256'] != boxes[1]['rust_sha256'], 'Dimension control failed')
     dlls = Path(sysconfig.get_paths()['purelib'])/'cadquery_ocp_novtk.libs'
+    extra = extra_check(executable, out, commit) if extra_check else {}
     require(not git('status', '--porcelain'), 'Source tree changed')
     record = {'git_commit':commit, 'dirty':False, 'platform':platform.platform(),
               'rustc':subprocess.check_output(['rustc','--version'], text=True).strip(),
               'adapter_sha256':digest(executable.read_bytes()), 'ocp_wheel':version('cadquery-ocp-novtk'),
               'kernel_dll_sha256':{p.name:digest(p.read_bytes()) for p in sorted(dlls.glob('TK*.dll'))},
-              'boxes':boxes, 'adapters':summary}
+              'boxes':boxes, 'adapters':summary, **extra}
     (out/'qualification.json').write_text(json.dumps(record, indent=2)+'\n', encoding='utf8', newline='\n')
     sums = ''.join(f'{digest(p.read_bytes())}  {p.name}\n' for p in sorted(out.iterdir()))
     (out/'SHA256SUMS').write_text(sums, encoding='ascii', newline='\n')

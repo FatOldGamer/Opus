@@ -10,6 +10,10 @@ name = "opus-contract-adapter"
 path = "src/main.rs"
 
 [dependencies]
+opus-core = { path = "../core" }
+opus-storage = { path = "../storage" }
+tempfile.workspace = true
+rusqlite.workspace = true
 opus-kernel.workspace = true
 serde.workspace = true
 serde_json.workspace = true

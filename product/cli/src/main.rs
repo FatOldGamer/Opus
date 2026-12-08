@@ -2,11 +2,13 @@
 use opus_kernel::{Kernel, Occt};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+mod contracts;
+use serde_json::Value;
 use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufReader, Write};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -21,7 +23,7 @@ struct Request {
 struct Job {
     id: String,
     #[serde(rename = "case")]
-    _input: BTreeMap<String, serde::de::IgnoredAny>,
+    input: Value,
 }
 
 #[derive(Serialize)]
@@ -33,29 +35,60 @@ struct Response {
 struct Row {
     id: String,
     seconds: f64,
-    error: Diagnostic,
+    #[serde(flatten)]
+    outcome: Outcome,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Outcome {
+    Observed(Value),
+    Error(Diagnostic),
 }
 
 #[derive(Serialize)]
 struct Diagnostic {
     #[serde(rename = "type")]
     kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
 }
 
 fn dispatch(job: Job) -> Row {
     let start = Instant::now();
-    let error = Diagnostic {
-        kind: "unsupported",
+    let result = match job.id.split_once('/').map(|(family, _)| family) {
+        Some("C01") => Some(contracts::parameters(job.input)),
+        Some("C08") => Some(contracts::storage(job.input)),
+        _ => None,
+    };
+    let outcome = match result {
+        Some(Ok(value)) => Outcome::Observed(value),
+        Some(Err(e)) => Outcome::Error(Diagnostic {
+            kind: "adapter.failure",
+            message: Some(e.to_string()),
+        }),
+        None => Outcome::Error(Diagnostic {
+            kind: "unsupported",
+            message: None,
+        }),
     };
     Row {
         id: job.id,
         seconds: start.elapsed().as_secs_f64(),
-        error,
+        outcome,
     }
 }
 
 fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
     match args {
+        [mode, input] if mode == "--read-part" => {
+            let doc = opus_storage::load(Path::new(input))?;
+            serde_json::to_writer(std::io::stdout().lock(), &doc)?;
+        }
+        [mode, input, output] if mode == "--write-part" => {
+            let doc = serde_json::from_reader(BufReader::new(fs::File::open(input)?))?;
+            opus_storage::save(Path::new(output), &doc)?;
+        }
         [input, output] => {
             let request: Request = serde_json::from_reader(BufReader::new(fs::File::open(input)?))?;
             if request.schema != 1 || request.seed != 1729 {
@@ -78,7 +111,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         }
         _ => {
             return Err(
-                "usage: opus-contract-adapter REQUEST RESPONSE | --box-brep DX DY DZ FILE".into(),
+                "usage: opus-contract-adapter REQUEST RESPONSE | --box-brep DX DY DZ FILE | --read-part FILE | --write-part JSON FILE".into(),
             );
         }
     }
