@@ -50,7 +50,7 @@ pub fn run(case: Value) -> Result<Value> {
         (Some(name), Some(expr)) => {
             document.edit(&name, expr)?;
             let incremental = build(&Occt, document.steps()?, Some(&initial))?;
-            let full = build(&Occt, document.steps()?, None)?;
+            let full = build(&Occt, document.fresh_steps()?, None)?;
             let (inc, inc_trace) = observe(&incremental)?;
             let (fresh, full_trace) = observe(&full)?;
             Ok(

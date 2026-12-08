@@ -83,8 +83,18 @@ impl Part {
         Ok(())
     }
     pub fn steps(&self) -> Result<Steps> {
+        self.resolve_steps(false)
+    }
+    pub fn fresh_steps(&self) -> Result<Steps> {
+        self.resolve_steps(true)
+    }
+    fn resolve_steps(&self, cold: bool) -> Result<Steps> {
         let table = evaluate(&self.parameters)?;
-        let profile = self.sketch.profile(&self.profile, &table)?;
+        let profile = if cold {
+            self.sketch.fresh_profile(&self.profile, &table)?
+        } else {
+            self.sketch.profile(&self.profile, &table)?
+        };
         let mut steps = Vec::new();
         let mut ids = BTreeSet::new();
         for f in &self.features {

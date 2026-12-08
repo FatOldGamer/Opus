@@ -1,9 +1,13 @@
 #![forbid(unsafe_code)]
-//! Solve the axial distance, alignment and fixed-point equations used by profile sweeps.
+//! Parametric sketch solving for edited sketches and feature profiles.
+mod equations;
+mod numeric;
+pub mod solver;
 use opus_core::{Dimension, Expression, Quantity, resolve};
 use serde::Deserialize;
-use serde_json::Value;
-use std::collections::{BTreeMap, VecDeque};
+use serde_json::{Value, json};
+use solver::{Geometry, Relation, Session};
+use std::collections::BTreeMap;
 use std::error::Error;
 
 #[derive(Deserialize)]
@@ -19,7 +23,14 @@ struct Line {
     end: String,
 }
 #[derive(Deserialize)]
+struct Circle {
+    id: String,
+    center: String,
+    radius: f64,
+}
+#[derive(Deserialize)]
 struct Constraint {
+    id: Option<String>,
     kind: String,
     refs: Vec<String>,
     value: Value,
@@ -29,57 +40,9 @@ pub struct Sketch {
     points: Vec<Point>,
     lines: Vec<Line>,
     constraints: Vec<Constraint>,
-    circles: Vec<Value>,
-}
-
-#[derive(Default)]
-struct Axis {
-    links: Vec<Vec<(usize, f64)>>,
-    fixed: Vec<(usize, f64)>,
-}
-impl Axis {
-    fn link(&mut self, a: usize, b: usize, d: f64) {
-        self.links[a].push((b, d));
-        self.links[b].push((a, -d));
-    }
-    fn solve(&self, seed: &[f64]) -> Result<Vec<f64>, Box<dyn Error>> {
-        let mut coords = vec![None; seed.len()];
-        // Visiting fixed nodes first pins each connected component to its datum.
-        for (root, origin) in self
-            .fixed
-            .iter()
-            .copied()
-            .chain(seed.iter().copied().enumerate())
-        {
-            if coords[root].is_some() {
-                continue;
-            }
-            coords[root] = Some(origin);
-            let mut queue = VecDeque::from([(root, origin)]);
-            while let Some((i, x)) = queue.pop_front() {
-                for &(j, d) in &self.links[i] {
-                    let y = x + d;
-                    if let Some(old) = coords[j] {
-                        if (old - y).abs() > 1e-8 {
-                            return Err("sketch.conflict".into());
-                        }
-                    } else {
-                        coords[j] = Some(y);
-                        queue.push_back((j, y));
-                    }
-                }
-            }
-        }
-        let answer: Vec<_> = coords.into_iter().map(Option::unwrap).collect();
-        if self
-            .fixed
-            .iter()
-            .any(|&(i, x)| (answer[i] - x).abs() > 1e-8)
-        {
-            return Err("sketch.conflict".into());
-        }
-        Ok(answer)
-    }
+    circles: Vec<Circle>,
+    #[serde(skip)]
+    session: std::sync::Mutex<Option<Session>>,
 }
 
 impl Sketch {
@@ -88,59 +51,96 @@ impl Sketch {
         order: &[String],
         values: &BTreeMap<String, Quantity>,
     ) -> Result<Vec<[f64; 2]>, Box<dyn Error>> {
-        if !self.circles.is_empty() {
-            return Err("sketch.unsupported_profile".into());
-        }
-        let ids: BTreeMap<_, _> = self
-            .points
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (p.id.as_str(), i))
-            .collect();
-        let lines: BTreeMap<_, _> = self.lines.iter().map(|l| (l.id.as_str(), l)).collect();
-        if ids.len() != self.points.len() || lines.len() != self.lines.len() {
-            return Err("sketch.duplicate_id".into());
-        }
-        let index = |id: &str| ids.get(id).copied().ok_or("sketch.unknown_point");
-        let mut axes: [Axis; 2] = std::array::from_fn(|_| Axis {
-            links: vec![vec![]; ids.len()],
-            ..Axis::default()
-        });
-        for c in &self.constraints {
-            match (c.kind.as_str(), c.refs.as_slice()) {
-                ("fix", [p]) => {
-                    let xy: [Expression; 2] = serde_json::from_value(c.value.clone())?;
-                    for (axis, value) in axes.iter_mut().zip(xy) {
-                        axis.fixed
-                            .push((index(p)?, resolve(&value, values, Dimension::Length)?));
-                    }
-                }
-                (kind @ ("horizontal" | "vertical"), [l]) => {
-                    let line = lines.get(l.as_str()).ok_or("sketch.unknown_line")?;
-                    axes[usize::from(kind == "horizontal")].link(
-                        index(&line.start)?,
-                        index(&line.end)?,
-                        0.,
-                    );
-                }
-                (kind @ ("distance_x" | "distance_y"), [a, b]) => {
-                    let expr = serde_json::from_value(c.value.clone())?;
-                    axes[usize::from(kind == "distance_y")].link(
-                        index(a)?,
-                        index(b)?,
-                        resolve(&expr, values, Dimension::Length)?,
-                    );
-                }
-                _ => return Err("sketch.unsupported_profile_constraint".into()),
+        let mut cache = self
+            .session
+            .lock()
+            .map_err(|_| "sketch.session_unavailable")?;
+        self.profile_in(order, values, &mut cache)
+    }
+    pub fn fresh_profile(
+        &self,
+        order: &[String],
+        values: &BTreeMap<String, Quantity>,
+    ) -> Result<Vec<[f64; 2]>, Box<dyn Error>> {
+        self.profile_in(order, values, &mut None)
+    }
+    fn geometry(&self, targets: Vec<Value>) -> Result<Geometry, Box<dyn Error>> {
+        let mut geometry = Geometry::default();
+        for p in &self.points {
+            if geometry.points.insert(p.id.clone(), [p.x, p.y]).is_some() {
+                return Err("sketch.duplicate_id".into());
             }
         }
-        let x = axes[0].solve(&self.points.iter().map(|p| p.x).collect::<Vec<_>>())?;
-        let y = axes[1].solve(&self.points.iter().map(|p| p.y).collect::<Vec<_>>())?;
+        for l in &self.lines {
+            if geometry
+                .lines
+                .insert(l.id.clone(), [l.start.clone(), l.end.clone()])
+                .is_some()
+            {
+                return Err("sketch.duplicate_id".into());
+            }
+        }
+        for c in &self.circles {
+            if geometry
+                .circles
+                .insert(c.id.clone(), (c.center.clone(), c.radius))
+                .is_some()
+            {
+                return Err("sketch.duplicate_id".into());
+            }
+        }
+        for (c, target) in self.constraints.iter().zip(targets) {
+            geometry.constraints.push(Relation(
+                c.id.clone(),
+                c.kind.clone(),
+                c.refs.clone(),
+                target,
+            ));
+        }
+        Ok(geometry)
+    }
+    fn profile_in(
+        &self,
+        order: &[String],
+        values: &BTreeMap<String, Quantity>,
+        session: &mut Option<Session>,
+    ) -> Result<Vec<[f64; 2]>, Box<dyn Error>> {
+        let mut targets = Vec::with_capacity(self.constraints.len());
+        for c in &self.constraints {
+            let dim = if c.kind == "angle" {
+                Dimension::Angle
+            } else {
+                Dimension::Length
+            };
+            let eval = |v: &Value| -> Result<Value, Box<dyn Error>> {
+                let expr: Expression = serde_json::from_value(v.clone())?;
+                Ok(json!(resolve(&expr, values, dim)?))
+            };
+            let target = match &c.value {
+                Value::Null => Value::Null,
+                Value::Array(items) => {
+                    Value::Array(items.iter().map(eval).collect::<Result<_, _>>()?)
+                }
+                v => eval(v)?,
+            };
+            targets.push(target);
+        }
+        let solver = match session {
+            Some(s) => {
+                s.set_targets(targets);
+                s
+            }
+            None => session.insert(Session::new(self.geometry(targets)?)?),
+        };
+        let solved = solver.solve()?;
         order
             .iter()
             .map(|name| {
-                let i = index(name)?;
-                Ok([x[i], y[i]])
+                solved
+                    .positions_mm
+                    .get(name)
+                    .copied()
+                    .ok_or_else(|| "sketch.unknown_point".into())
             })
             .collect()
     }

@@ -6,6 +6,7 @@ mod contracts;
 mod cutoff;
 mod parts;
 mod publication;
+mod sketch;
 use serde_json::Value;
 use std::error::Error;
 use std::ffi::OsString;
@@ -61,6 +62,7 @@ fn dispatch(job: Job) -> Row {
     let start = Instant::now();
     let result = match job.id.split_once('/').map(|(family, _)| family) {
         Some("C01") => Some(contracts::parameters(job.input)),
+        Some("C02") => Some(sketch::run(job.input)),
         Some("C03" | "C04") => Some(parts::run(job.input)),
         Some("C05") if !matches!(job.id.as_str(), "C05/assembly" | "C05/drawings") => {
             Some(cutoff::run(job.input))

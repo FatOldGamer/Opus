@@ -215,6 +215,7 @@ dependencies = [
  "opus-features",
  "opus-graph",
  "opus-kernel",
+ "opus-sketch",
  "opus-storage",
  "rusqlite",
  "serde",

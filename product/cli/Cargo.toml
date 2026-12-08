@@ -20,3 +20,4 @@ opus-graph = {path="../core/graph"}
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+opus-sketch = {path="../sketch"}

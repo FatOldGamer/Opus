@@ -176,7 +176,7 @@ pub fn run(case: Value) -> Result<Value> {
     let mut parity = true;
     let mut transitions = vec![];
     for d in rest {
-        let full = build(&Occt, d.steps()?, None)?;
+        let full = build(&Occt, d.fresh_steps()?, None)?;
         let inc = build(&Occt, d.steps()?, Some(&previous))?;
         let mut decisions = vec![];
         for (id, equal) in &inc.decisions {
