@@ -1,0 +1,5166 @@
+{
+  "batch8": [
+    {
+      "title": "41",
+      "parameters": [
+        [
+          "breedte",
+          41
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 41,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 41,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "42",
+      "parameters": [
+        [
+          "breedte",
+          42
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 42,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 42,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "43",
+      "parameters": [
+        [
+          "breedte",
+          43
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 43,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 43,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "44",
+      "parameters": [
+        [
+          "breedte",
+          44
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 44,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 44,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "45",
+      "parameters": [
+        [
+          "breedte",
+          45
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 45,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 45,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "46",
+      "parameters": [
+        [
+          "breedte",
+          46
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 46,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 46,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "47",
+      "parameters": [
+        [
+          "breedte",
+          47
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 47,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 47,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "title": "48",
+      "parameters": [
+        [
+          "breedte",
+          48
+        ],
+        [
+          "diepte",
+          24
+        ],
+        [
+          "hoogte",
+          10
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 48,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 48,
+            "y": 24
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 24
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusion",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Hole",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              10
+            ],
+            [
+              "y",
+              8
+            ],
+            [
+              "diameter",
+              4
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Fillet",
+          "kind": "fillet",
+          "values": [
+            [
+              "radius",
+              2
+            ]
+          ],
+          "anchor": "rear_top",
+          "suppressed": false
+        }
+      ]
+    }
+  ],
+  "plate150": [
+    {
+      "title": "Benchmarkplaat met 150 gaten",
+      "parameters": [
+        [
+          "breedte",
+          "1200 mm"
+        ],
+        [
+          "diepte",
+          "80 mm"
+        ],
+        [
+          "hoogte",
+          "12 mm"
+        ],
+        [
+          "radius_nominaal",
+          "1.50 mm"
+        ],
+        [
+          "radius_eerste",
+          "radius_nominaal"
+        ],
+        [
+          "radius_laatste",
+          "radius_nominaal"
+        ]
+      ],
+      "sketch": {
+        "points": [
+          {
+            "id": "A",
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "id": "B",
+            "x": 1200.0,
+            "y": 0.0
+          },
+          {
+            "id": "C",
+            "x": 1200.0,
+            "y": 80.0
+          },
+          {
+            "id": "D",
+            "x": 0.0,
+            "y": 80.0
+          }
+        ],
+        "lines": [
+          {
+            "id": "AB",
+            "start": "A",
+            "end": "B"
+          },
+          {
+            "id": "BC",
+            "start": "B",
+            "end": "C"
+          },
+          {
+            "id": "CD",
+            "start": "C",
+            "end": "D"
+          },
+          {
+            "id": "DA",
+            "start": "D",
+            "end": "A"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "kind": "fix",
+            "refs": [
+              "A"
+            ],
+            "value": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "AB"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "BC"
+            ],
+            "value": null
+          },
+          {
+            "kind": "horizontal",
+            "refs": [
+              "CD"
+            ],
+            "value": null
+          },
+          {
+            "kind": "vertical",
+            "refs": [
+              "DA"
+            ],
+            "value": null
+          },
+          {
+            "kind": "distance_x",
+            "refs": [
+              "A",
+              "B"
+            ],
+            "value": "breedte"
+          },
+          {
+            "kind": "distance_y",
+            "refs": [
+              "B",
+              "C"
+            ],
+            "value": "diepte"
+          }
+        ]
+      },
+      "profile": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "features": [
+        {
+          "id": "Extrusie",
+          "kind": "extrude",
+          "values": [
+            [
+              "height",
+              "hoogte"
+            ]
+          ],
+          "anchor": null,
+          "suppressed": false
+        },
+        {
+          "id": "Gat 001",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(0.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_eerste"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 002",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(0.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 003",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(0.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 004",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(1.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 005",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(1.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 006",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(1.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 007",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(2.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 008",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(2.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 009",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(2.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 010",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(3.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 011",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(3.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 012",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(3.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 013",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(4.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 014",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(4.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 015",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(4.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 016",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(5.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 017",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(5.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 018",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(5.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 019",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(6.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 020",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(6.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 021",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(6.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 022",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(7.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 023",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(7.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 024",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(7.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 025",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(8.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 026",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(8.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 027",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(8.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 028",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(9.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 029",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(9.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 030",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(9.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 031",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(10.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 032",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(10.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 033",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(10.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 034",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(11.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 035",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(11.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 036",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(11.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 037",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(12.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 038",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(12.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 039",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(12.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 040",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(13.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 041",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(13.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 042",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(13.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 043",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(14.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 044",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(14.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 045",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(14.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 046",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(15.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 047",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(15.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 048",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(15.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 049",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(16.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 050",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(16.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 051",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(16.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 052",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(17.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 053",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(17.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 054",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(17.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 055",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(18.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 056",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(18.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 057",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(18.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 058",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(19.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 059",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(19.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 060",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(19.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 061",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(20.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 062",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(20.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 063",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(20.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 064",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(21.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 065",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(21.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 066",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(21.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 067",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(22.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 068",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(22.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 069",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(22.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 070",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(23.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 071",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(23.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 072",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(23.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 073",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(24.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 074",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(24.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 075",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(24.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 076",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(25.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 077",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(25.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 078",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(25.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 079",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(26.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 080",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(26.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 081",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(26.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 082",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(27.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 083",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(27.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 084",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(27.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 085",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(28.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 086",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(28.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 087",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(28.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 088",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(29.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 089",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(29.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 090",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(29.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 091",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(30.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 092",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(30.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 093",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(30.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 094",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(31.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 095",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(31.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 096",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(31.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 097",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(32.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 098",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(32.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 099",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(32.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 100",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(33.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 101",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(33.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 102",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(33.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 103",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(34.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 104",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(34.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 105",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(34.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 106",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(35.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 107",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(35.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 108",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(35.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 109",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(36.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 110",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(36.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 111",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(36.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 112",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(37.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 113",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(37.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 114",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(37.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 115",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(38.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 116",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(38.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 117",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(38.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 118",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(39.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 119",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(39.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 120",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(39.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 121",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(40.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 122",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(40.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 123",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(40.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 124",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(41.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 125",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(41.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 126",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(41.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 127",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(42.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 128",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(42.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 129",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(42.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 130",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(43.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 131",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(43.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 132",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(43.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 133",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(44.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 134",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(44.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 135",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(44.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 136",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(45.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 137",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(45.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 138",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(45.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 139",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(46.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 140",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(46.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 141",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(46.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 142",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(47.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 143",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(47.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 144",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(47.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 145",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(48.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 146",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(48.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 147",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(48.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 148",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(49.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              20.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 149",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(49.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              40.0
+            ],
+            [
+              "diameter",
+              "2 * radius_nominaal"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        },
+        {
+          "id": "Gat 150",
+          "kind": "hole",
+          "values": [
+            [
+              "x",
+              "(49.5 * breedte) / 50"
+            ],
+            [
+              "y",
+              60.0
+            ],
+            [
+              "diameter",
+              "2 * radius_laatste"
+            ],
+            [
+              "depth",
+              null
+            ]
+          ],
+          "anchor": "face",
+          "suppressed": false
+        }
+      ]
+    }
+  ]
+}

@@ -31,29 +31,96 @@ jobs:
             ${{ runner.temp }}/normal.json
             ${{ runner.temp }}/injected.json
   rust:
-    name: Rust-workspace, C02-schetsolver en regressiecontracten
+    name: Rust, contracten en 906 geometriecontroles (${{ matrix.variant }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stock, worker]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controleer de getuigen in deze checkout
+        shell: pwsh
+        run: |
+          foreach ($file in '.gitattributes','SHA256SUMS','fixtures.json','scaling.json','plate150-0.brep') {
+            $path="evidence/m4.6/$file"
+            git ls-files --error-unmatch -- $path
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Ontbrekende getuige $path"
+            }
+          }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r legacy/phase0/requirements.txt
+      - name: Bouw en kwalificeer M5.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $worker = '${{ matrix.variant }}' -eq 'worker'
+          rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
+          & ./bench/prepare_m41_sdk.ps1 -Destination "$env:RUNNER_TEMP/opus-sdk"
+          cargo fmt --manifest-path product/Cargo.toml --all --check
+          cargo clippy --manifest-path product/Cargo.toml --workspace --all-targets --locked -- -D warnings
+          $checkArgs = @()
+          if ($worker) {
+            & ./product/build.ps1 -WorkerAllocator
+            $checkArgs += '--require-local'
+          } else {
+            & ./product/build.ps1
+          }
+          cargo test --manifest-path product/Cargo.toml --workspace --release --locked
+          '[4,9,true]' | ./product/target/release/examples/opus-worker-check.exe @checkArgs
+          python -B bench/qualify_m45.py "$env:RUNNER_TEMP/m45"
+          python -B bench/serial_plate.py --geometry "$env:RUNNER_TEMP/geometry" @checkArgs
+          $proof=Get-Content -Raw "$env:RUNNER_TEMP/geometry/geometry.json" | ConvertFrom-Json
+          if ($proof.stages -ne 906 -or $proof.negative_control.rejected_at -ne 'Gat 075') {
+            throw 'Onvolledige geometriecontrole of foutinjectie'
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m50-windows-${{ matrix.variant }}
+          path: |
+            ${{ runner.temp }}/m45/
+            ${{ runner.temp }}/geometry/
+  asan:
+    name: ASan op de OCCT-shim (${{ matrix.variant }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stock, worker]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
-      - name: Bouw en kwalificeer M4.5
+      - name: Instrumenteer de shim en toets de C-interface
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
-          & ./bench/prepare_m41_sdk.ps1 -Destination "$env:RUNNER_TEMP/opus-sdk"
-          cargo fmt --manifest-path product/Cargo.toml --all --check
-          cargo clippy --manifest-path product/Cargo.toml --workspace --all-targets --locked -- -D warnings
-          cargo test --manifest-path product/Cargo.toml --workspace --release --locked
-          cargo build --manifest-path product/Cargo.toml --workspace --release --locked
-          cargo build --manifest-path product/Cargo.toml --release --example opus-scale --locked
-          python -B bench/qualify_m45.py "$env:RUNNER_TEMP/m45"
-      - uses: actions/upload-artifact@v4
-        if: always()
+          $base = "$env:RUNNER_TEMP/opus-sdk"
+          & ./bench/prepare_m41_sdk.ps1 -Destination $base
+          if ('${{ matrix.variant }}' -eq 'worker') {
+            $runtime = python -c "from pathlib import Path; import sysconfig; print(Path(sysconfig.get_paths()['purelib'])/'cadquery_ocp_novtk.libs')"
+            & ./product/kernel/build-worker.ps1 -Source "$base/OCCT-8_0_1" -Destination "$base/worker" -Runtime $runtime
+            & ./bench/check_shim.ps1 -Mode ASan -WorkerRuntime "$base/worker"
+          } else {
+            & ./bench/check_shim.ps1 -Mode ASan
+            & ./bench/check_shim.ps1 -Mode Tidy
+          }
+  dependencies:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          name: m45-windows
-          path: ${{ runner.temp }}/m45/
+          manifest-path: ./product/Cargo.toml
+          arguments: --all-features --locked
+          command: check
+          command-arguments: --config ./product/deny.toml

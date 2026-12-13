@@ -26,3 +26,11 @@ opus-scheduler = {path="../scheduler"}
 [[example]]
 name = "opus-scale"
 path = "../../bench/m46_scale.rs"
+
+[[example]]
+name = "opus-worker-check"
+path = "../../bench/m46_lifetimes.rs"
+
+[[example]]
+name = "opus-serial"
+path = "../../bench/serial_plate.rs"

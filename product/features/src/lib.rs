@@ -2,7 +2,7 @@
 //! Resolve parametric feature ports and evaluate their ordered body dependencies.
 use opus_core::{Dimension, Expression, evaluate, resolve};
 use opus_graph::chain::Chain;
-use opus_kernel::{Body, Edge, Finish, Kernel, Operation};
+use opus_kernel::{Body, Edge, Finish, Kernel, KernelIdentity, Operation};
 use opus_sketch::Sketch;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,6 +14,7 @@ pub type History = Chain<Operation, Stage>;
 pub struct Stage {
     pub body: Body,
     pub origin: (String, Vec<String>),
+    identity: KernelIdentity,
     ports: std::cell::OnceCell<Evidence>,
 }
 impl std::ops::Deref for Stage {
@@ -24,7 +25,7 @@ impl std::ops::Deref for Stage {
 }
 #[derive(Clone)]
 pub struct Evidence {
-    pub encoding: (&'static str, &'static str, u64),
+    pub encoding: KernelIdentity,
     pub brep: Vec<u8>,
     pub names: opus_kernel::NamedPorts,
     pub origin: (String, Vec<String>),
@@ -44,9 +45,12 @@ impl Evidence {
 }
 impl Stage {
     pub fn evidence(&self, k: &impl Kernel) -> Result<&Evidence> {
+        if self.identity != k.identity() {
+            return Err("feature.kernel_mismatch".into());
+        }
         if self.ports.get().is_none() {
             let e = Evidence {
-                encoding: ("OCCT/8.0.1", "BRepTools.Write/default", 1e-7_f64.to_bits()),
+                encoding: self.identity,
                 brep: k.serialize(self)?,
                 names: self.ports()?,
                 origin: self.origin.clone(),
@@ -255,6 +259,9 @@ pub fn build_checked(
     if steps.is_empty() {
         return Err("feature.empty_part".into());
     }
+    // Even identical input keys must miss after a kernel/writer/tolerance change.
+    let identity = kernel.identity();
+    let previous = previous.filter(|h| h.output().is_some_and(|s| s.identity == identity));
     History::run(
         steps,
         previous,
@@ -268,10 +275,16 @@ pub fn build_checked(
             Ok(Stage {
                 body: kernel.apply(parent.map(|s| &s.body), op)?,
                 origin,
+                identity,
                 ports: Default::default(),
             })
         },
-        |a, b| Ok(a.evidence(kernel)?.equivalent(b.evidence(kernel)?)),
+        |a, b| {
+            if kernel.distinct(a, b) {
+                return Ok(false);
+            }
+            Ok(a.evidence(kernel)?.equivalent(b.evidence(kernel)?))
+        },
         checkpoint,
     )
 }

@@ -1,5 +1,5 @@
 use super::{Bytes, Error, NativeBytes};
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[repr(C)]
@@ -50,6 +50,8 @@ struct Metrics {
 unsafe extern "C" {
     fn opus_set_cancel(next: Cancel) -> Cancel;
     fn opus_ports(body: *const c_void, out: *mut Bytes) -> i32;
+    fn opus_distinct(a: *const c_void, b: *const c_void) -> i32;
+    fn opus_localized_cut(body: *const c_void) -> i32;
     fn opus_bisect(body: *const c_void, x: f64, out: *mut *mut c_void) -> i32;
     fn opus_sweep(
         points: *const [f64; 2],
@@ -58,13 +60,14 @@ unsafe extern "C" {
         revolve: i32,
         out: *mut *mut c_void,
     ) -> i32;
-    fn opus_holes(
+    fn opus_cut(
         body: *const c_void,
         centers: *const [f64; 2],
         n: usize,
         diameter: f64,
         depth: f64,
         through: i32,
+        localize: i32,
         out: *mut *mut c_void,
     ) -> i32;
     fn opus_edge_finish(
@@ -75,8 +78,31 @@ unsafe extern "C" {
         out: *mut *mut c_void,
     ) -> i32;
     fn opus_serialize(body: *const c_void, out: *mut Bytes) -> i32;
-    fn opus_measure(body: *const c_void, out: *mut Metrics, cylinders: *mut Bytes) -> i32;
+    fn opus_properties(body: *const c_void, out: *mut Metrics, cylinders: *mut Bytes) -> i32;
+    fn opus_max_validation_threads() -> i32;
+    fn opus_kernel_version() -> *const c_char;
+    fn opus_kernel_tolerance() -> f64;
+    fn opus_validate(body: *const c_void, slots: i32, valid: *mut i32) -> i32;
     fn opus_shape_free(body: *mut c_void);
+}
+
+pub fn max_validation_threads() -> usize {
+    // SAFETY: this returns a positive constant without accessing OCCT state.
+    let limit = unsafe { opus_max_validation_threads() };
+    assert!(limit > 0);
+    limit as usize
+}
+
+pub fn kernel_version() -> &'static str {
+    // SAFETY: the shim returns a NUL-terminated static string literal.
+    unsafe { CStr::from_ptr(opus_kernel_version()) }
+        .to_str()
+        .expect("ASCII OCCT version")
+}
+
+pub fn kernel_tolerance() -> f64 {
+    // SAFETY: Precision::Confusion is a scalar constant.
+    unsafe { opus_kernel_tolerance() }
 }
 
 fn status(code: i32) -> Result<(), Error> {
@@ -126,6 +152,14 @@ pub struct Measurement {
 }
 
 impl Shape {
+    pub fn distinct(&self, other: &Self) -> bool {
+        // SAFETY: both immutable bodies are alive for the synchronous comparison.
+        unsafe { opus_distinct(self.0.as_ptr(), other.0.as_ptr()) == 1 }
+    }
+    pub fn localized_cut(&self) -> bool {
+        // SAFETY: the owner holds the shape for the duration of this read.
+        unsafe { opus_localized_cut(self.0.as_ptr()) == 1 }
+    }
     pub fn ports(&self) -> Result<Vec<u8>, Error> {
         // SAFETY: the live body is borrowed and the output buffer belongs to its RAII wrapper.
         bytes(|out| unsafe { opus_ports(self.0.as_ptr(), out) })
@@ -146,15 +180,25 @@ impl Shape {
         diameter: f64,
         depth: Option<f64>,
     ) -> Result<Self, Error> {
+        self.cut(centers, diameter, depth, true)
+    }
+    pub fn cut(
+        &self,
+        centers: &[[f64; 2]],
+        diameter: f64,
+        depth: Option<f64>,
+        localize: bool,
+    ) -> Result<Self, Error> {
         // SAFETY: the borrowed input shape and point slice outlive this synchronous call.
         shape(|out| unsafe {
-            opus_holes(
+            opus_cut(
                 self.0.as_ptr(),
                 centers.as_ptr(),
                 centers.len(),
                 diameter,
                 depth.unwrap_or_default(),
                 depth.is_none().into(),
+                localize.into(),
                 out,
             )
         })
@@ -170,9 +214,24 @@ impl Shape {
         bytes(|out| unsafe { opus_serialize(self.0.as_ptr(), out) })
     }
     pub fn measure(&self) -> Result<Measurement, Error> {
+        self.measure_budgeted(|| (1, ()))
+    }
+
+    /// The caller holds its own slot. Borrow helpers only during the synchronous
+    /// native check, never while computing mass or transferring the results.
+    pub fn measure_budgeted<G>(
+        &self,
+        grant: impl FnOnce() -> (usize, G),
+    ) -> Result<Measurement, Error> {
         let mut m = Metrics::default();
         // SAFETY: both result slots are writable and the shape is alive.
-        let data = bytes(|out| unsafe { opus_measure(self.0.as_ptr(), &mut m, out) })?;
+        let data = bytes(|out| unsafe { opus_properties(self.0.as_ptr(), &mut m, out) })?;
+        {
+            let (slots, _helpers) = grant();
+            let count = i32::try_from(slots).map_err(|_| Error::InvalidArgument)?;
+            // SAFETY: no pointer is retained and OCCT joins helpers before returning.
+            status(unsafe { opus_validate(self.0.as_ptr(), count, &mut m.valid) })?;
+        }
         if data.len() % 24 != 0 {
             return Err(Error::KernelFailure);
         }
@@ -219,5 +278,24 @@ mod cancellation_tests {
         assert!(interrupted.is_err());
         assert_eq!(stock.brep().unwrap(), original);
         assert!(cut().unwrap().measure().unwrap().valid);
+
+        // The native analyzer itself cannot be interrupted. A cancellation at
+        // the second boundary must discard the result and unwind the lease.
+        count.store(0, Ordering::Relaxed);
+        let token = std::rc::Rc::new(());
+        // SAFETY: the same live counter and non-panicking callback as above.
+        let after = unsafe {
+            scoped_cancel(callback, || {
+                stock.measure_budgeted(|| (1, std::rc::Rc::clone(&token)))
+            })
+        };
+        assert!(after.is_err());
+        assert_eq!(count.load(Ordering::Relaxed), 2);
+        assert_eq!(std::rc::Rc::strong_count(&token), 1);
+        assert_eq!(stock.brep().unwrap(), original);
+        for invalid in [0, max_validation_threads() + 1] {
+            assert!(stock.measure_budgeted(|| (invalid, ())).is_err());
+        }
+        assert!(stock.measure().unwrap().valid);
     }
 }

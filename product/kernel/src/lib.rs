@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Kernel-neutral operations. Shapes cross this first boundary as serialized B-reps.
+pub mod budget;
 
 #[derive(Debug)]
 pub enum KernelError {
@@ -8,7 +9,17 @@ pub enum KernelError {
     AllocationFailed,
 }
 
+/// Exact evidence namespace: version, B-rep writer and tolerance in mm (IEEE bits).
+/// The tuple is also the on-wire representation used by the M4.6 witnesses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct KernelIdentity(pub &'static str, pub &'static str, pub u64);
+
 pub trait Kernel {
+    fn identity(&self) -> KernelIdentity;
+    /// Only a proof of inequality. The default always requires exact evidence.
+    fn distinct(&self, _a: &Body, _b: &Body) -> bool {
+        false
+    }
     fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError>;
     fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError>;
     fn measure(&self, body: &Body) -> Result<Measurement, KernelError>;
@@ -16,6 +27,25 @@ pub trait Kernel {
 }
 
 pub struct Body(opus_occt_sys::part::Shape);
+/// One lease per OS worker. Drop lane-local state before dropping this guard.
+pub struct WorkerContext {
+    _lease: opus_occt_sys::worker::Worker,
+}
+
+pub use opus_occt_sys::worker::WorkerStats;
+
+impl WorkerContext {
+    pub fn enter() -> Result<Self, KernelError> {
+        Ok(Self {
+            _lease: opus_occt_sys::worker::Worker::enter()?,
+        })
+    }
+
+    /// None means that the loaded kernel only supports its shared allocator.
+    pub fn stats() -> Option<WorkerStats> {
+        opus_occt_sys::worker::Worker::stats()
+    }
+}
 pub fn with_cancel<T>(flag: &std::sync::atomic::AtomicBool, run: impl FnOnce() -> T) -> T {
     opus_occt_sys::part::with_cancel(flag, run)
 }
@@ -34,7 +64,11 @@ pub struct HistoryRecord {
 }
 pub type NamedPorts = std::collections::BTreeMap<String, NamedPort>;
 impl Body {
+    pub fn localized_cut(&self) -> bool {
+        self.0.localized_cut()
+    }
     pub fn ports(&self) -> Result<NamedPorts, KernelError> {
+        let _slot = budget::caller();
         serde_json::from_slice(&self.0.ports()?).map_err(|_| KernelError::OperationFailed)
     }
 }
@@ -103,12 +137,67 @@ impl std::error::Error for KernelError {}
 
 pub struct Occt;
 
-impl Kernel for Occt {
+impl Occt {
+    /// Process-wide switch. Unset or 1 enables the guarded single-hole path.
+    /// Unknown settings fall back to the full Boolean, as does 0.
+    pub fn local_cut_enabled() -> bool {
+        static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            std::env::var_os("OPUS_LOCAL_CUT").is_none_or(|value| value == "1")
+        });
+        *ENABLED
+    }
+}
+
+/// Reference path for differential tests: untrimmed workload, exact port comparison.
+pub struct FullOcct;
+impl Kernel for FullOcct {
+    fn identity(&self) -> KernelIdentity {
+        Occt.identity()
+    }
     fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError> {
+        Occt.box_brep(dimensions_mm)
+    }
+    fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError> {
+        if let Operation::Holes {
+            centers,
+            diameter,
+            depth,
+        } = operation
+        {
+            let body = parent.ok_or(KernelError::InvalidDimensions)?;
+            let _slot = budget::caller();
+            Ok(Body(body.0.cut(centers, *diameter, *depth, false)?))
+        } else {
+            Occt.apply(parent, operation)
+        }
+    }
+    fn measure(&self, body: &Body) -> Result<Measurement, KernelError> {
+        Occt.measure(body)
+    }
+    fn serialize(&self, body: &Body) -> Result<Vec<u8>, KernelError> {
+        Occt.serialize(body)
+    }
+}
+
+impl Kernel for Occt {
+    fn identity(&self) -> KernelIdentity {
+        KernelIdentity(
+            opus_occt_sys::part::kernel_version(),
+            "BRepTools.Write/default",
+            opus_occt_sys::part::kernel_tolerance().to_bits(),
+        )
+    }
+    fn distinct(&self, a: &Body, b: &Body) -> bool {
+        let _slot = budget::caller();
+        a.0.distinct(&b.0)
+    }
+    fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError> {
+        let _slot = budget::caller();
         Ok(opus_occt_sys::box_brep(dimensions_mm)?)
     }
     fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError> {
         use opus_occt_sys::part::Shape;
+        let _slot = budget::caller();
         let body = || parent.map(|b| &b.0).ok_or(KernelError::InvalidDimensions);
         Ok(Body(match operation {
             Operation::Bisect { x } => body()?.bisect(*x)?,
@@ -122,7 +211,7 @@ impl Kernel for Occt {
                 centers,
                 diameter,
                 depth,
-            } => body()?.holes(centers, *diameter, *depth)?,
+            } => body()?.cut(centers, *diameter, *depth, Self::local_cut_enabled())?,
             Operation::Finish { edge, kind, size } => {
                 body()?.finish(*size, *kind == Finish::Chamfer, *edge == Edge::RearTop)?
             }
@@ -130,7 +219,8 @@ impl Kernel for Occt {
         }))
     }
     fn measure(&self, body: &Body) -> Result<Measurement, KernelError> {
-        let m = body.0.measure()?;
+        let _slot = budget::caller();
+        let m = body.0.measure_budgeted(budget::validation)?;
         Ok(Measurement {
             volume: m.volume,
             faces: m.faces,
@@ -141,6 +231,7 @@ impl Kernel for Occt {
         })
     }
     fn serialize(&self, body: &Body) -> Result<Vec<u8>, KernelError> {
+        let _slot = budget::caller();
         Ok(body.0.brep()?)
     }
 }

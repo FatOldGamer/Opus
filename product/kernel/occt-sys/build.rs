@@ -6,7 +6,10 @@ fn main() {
     println!("cargo:rerun-if-changed=../occt-shim/box.cpp");
     println!("cargo:rerun-if-changed=../occt-shim/box.h");
     println!("cargo:rerun-if-changed=../occt-shim/part.cpp");
+    println!("cargo:rerun-if-changed=../occt-shim/isolated.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/part.h");
+    println!("cargo:rerun-if-changed=../occt-shim/worker.h");
+    println!("cargo:rerun-if-changed=../occt-shim/worker.cpp");
     let sdk = PathBuf::from(
         env::var_os("OPUS_OCCT_SDK").expect("Set OPUS_OCCT_SDK to the OCCT 8.0.1 SDK"),
     );
@@ -22,6 +25,7 @@ fn main() {
         .include(include)
         .file("../occt-shim/box.cpp")
         .file("../occt-shim/part.cpp")
+        .file("../occt-shim/worker.cpp")
         .compile("opus_occt_shim");
     println!(
         "cargo:rustc-link-search=native={}",

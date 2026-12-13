@@ -1,0 +1,10 @@
+Checks: >
+  -*,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  bugprone-sizeof-expression,
+  bugprone-use-after-move,
+  bugprone-undefined-memory-manipulation
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'occt-shim[\\/]'
+FormatStyle: file

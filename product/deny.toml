@@ -1,0 +1,14 @@
+# Apply the dependency policy to the entire lockfile, including dev and build
+# dependencies on other targets. The in-house crates are all publish = false.
+[licenses]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+
+[licenses.private]
+ignore = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[advisories]
+yanked = "deny"

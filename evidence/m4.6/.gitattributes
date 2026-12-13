@@ -1,0 +1,4 @@
+*.json -text
+*.brep -text
+SHA256SUMS -text
+*.jsonl -text

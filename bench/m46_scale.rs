@@ -93,11 +93,13 @@ fn main() -> Result<()> {
             records.extend(r?)
         }
         records.sort_by_key(|r| r["index"].as_u64());
+        let allocators = opus_kernel::WorkerContext::stats()
+            .map(|s| json!({"created":s.created, "released":s.released, "destroyed":s.destroyed}));
         let mut out = io::stdout().lock();
         serde_json::to_writer(
             &mut out,
             &json!({"workers":pool.workers(),"active_lanes":active,
-            "elapsed_ms":elapsed,"records":records}),
+            "elapsed_ms":elapsed,"records":records,"allocators":allocators}),
         )?;
         writeln!(out)?;
         out.flush()?;

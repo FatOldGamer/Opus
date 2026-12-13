@@ -11,6 +11,10 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <OSD_ThreadPool.hxx>
+#include <OSD_Parallel.hxx>
+#include <Precision.hxx>
+#include <Standard_Version.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
@@ -18,6 +22,11 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <BOPTools_BoxTree.hxx>
+#include <Bnd_Tools.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
@@ -36,6 +45,11 @@
 #include <sstream>
 #include <vector>
 
+// Immutable geometric support, shared only while all intervening trims are isolated.
+struct Support {
+    TopoDS_Shape solid, top;
+    std::vector<OpusPoint> profile;
+};
 // The two named edges are established by the extrusion history. A lost or ambiguous
 // edge stays unresolved. Later edits must never bind it to a new extremal edge.
 struct OpusShape {
@@ -46,6 +60,8 @@ struct OpusShape {
     using Members = std::vector<std::array<size_t,2>>;
     struct Change { bool deleted, retained; Members modified, generated; };
     std::array<std::vector<Change>,4> history;
+    std::shared_ptr<const Support> support;
+    bool localized = false;
 };
 
 namespace {
@@ -148,33 +164,54 @@ int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusSha
             }
             if (front != 1) body->front_bottom.Nullify();
             if (rear != 1) body->rear_top.Nullify();
+            body->support = std::make_shared<Support>(
+                Support{body->shape, op.LastShape(), {p,p+n}});
         }
         *out = body.release();
         return 0;
     });
 }
 
+#include "isolated.hxx"
+
 int opus_holes(const OpusShape *base, const OpusPoint *centers, size_t n, double diameter,
                double depth, int through, OpusShape **out) {
+    return opus_cut(base,centers,n,diameter,depth,through,1,out);
+}
+
+int opus_cut(const OpusShape *base, const OpusPoint *centers, size_t n, double diameter,
+               double depth, int through, int localize, OpusShape **out) {
     if (!out) return 1;
     *out = nullptr;
     if (!base || !centers || !n || !(base->stock_height > 0) || !(diameter > 0) ||
         !std::isfinite(diameter) || (!through && (!(depth > 0) || !std::isfinite(depth)))) return 1;
     return guarded([&] {
         NCollection_List<TopoDS_Shape> args, tools;
-        args.Append(base->shape);
         for (size_t i = 0; i < n; ++i) {
             const auto p = centers[i];
             if (!std::isfinite(p.x) || !std::isfinite(p.y)) return 1;
             gp_Ax2 axis(gp_Pnt(p.x,p.y,base->stock_height+1),gp_Dir(0,0,-1));
             tools.Append(BRepPrimAPI_MakeCylinder(axis, diameter/2, through ? base->stock_height+2 : depth+1).Shape());
         }
+        const bool eligible = localize && through && n==1 && base->support &&
+                              interior(*base, centers[0], diameter/2);
+        const bool first = eligible && base->shape.IsSame(base->support->solid);
+        if (eligible && !first) {
+            auto result = isolated_cut(*base,tools);
+            if (result) { *out=result.release(); return 0; }
+            if (cancel.poll && cancel.poll(cancel.context)) return 2;
+        }
+        // Even a non-destructive BOP can clear Free on its input container.
+        // Give it a new root, retaining the subshape identities used by history.
+        args.Append(replace_children(base->shape, children(base->shape)));
         BRepAlgoAPI_Cut cut;
         cut.SetArguments(args); cut.SetTools(tools);
         occ::handle<Progress> progress = new Progress();
         cut.SetNonDestructive(true); cut.SetRunParallel(false); cut.Build(progress->Start());
         if (!cut.IsDone() || cut.HasErrors()) return 2;
         auto body = std::make_unique<OpusShape>(*base);
+        if (!first) body->support.reset();
+        body->localized=false;
         body->shape = cut.Shape();
         forward(*body,*base,cut);
         retain_edges(*body);
@@ -213,6 +250,51 @@ int opus_edge_finish(const OpusShape *base, double size, int chamfer, int rear, 
     });
 }
 int opus_measure(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinders) {
+    // Keep unbudgeted ABI callers serial. The Rust kernel has a separate lease.
+    const int status = opus_properties(base,out,cylinders);
+    if (status) return status;
+    const int checked = opus_validate(base,1,&out->valid);
+    if (checked) { opus_bytes_free(*cylinders); *cylinders = {}; }
+    return checked;
+}
+
+const char *opus_kernel_version(void) { return "OCCT/" OCC_VERSION_COMPLETE; }
+double opus_kernel_tolerance(void) { return Precision::Confusion(); }
+
+// Includes the caller. Rust reserves helpers against this same process ceiling.
+int opus_max_validation_threads(void) { return 4; }
+
+int opus_validate(const OpusShape *base, int slots, int *valid) {
+    if (!base || !valid || slots < 1 || slots > opus_max_validation_threads()) return 1;
+    *valid = 0;
+    return guarded([&] {
+        if (cancel.poll && cancel.poll(cancel.context)) return 2;
+        // DefaultPool(n) sets the size only on first use. Never resize a live
+        // pool, even when some other OCCT operation initialized it earlier.
+        const auto& pool = OSD_ThreadPool::DefaultPool(opus_max_validation_threads());
+        const int width = pool->NbThreads();
+        auto analyze = [&](int cap) {
+            const bool parallel = cap > 1;
+            const bool ok = BRepCheck_Analyzer(base->shape,true,parallel,false).IsValid();
+            if (cancel.poll && cancel.poll(cancel.context)) return 2;
+            *valid = int(ok);
+            return 0;
+        };
+        if (slots == 1 || width == 1 || !OSD_Parallel::ToUseOcctThreads())
+            return analyze(1);
+        if (width <= slots) return analyze(width);
+        // OSD_Parallel::For supplies an explicit range to Launcher. Its default
+        // launch limit cannot cap this operation. Hold back the surplus helpers
+        // without starting them. A Launcher always counts its caller as one.
+        const int reserve = width - slots + 1;
+        OSD_ThreadPool::Launcher held(*pool, reserve);
+        // A busy helper can become idle midway through analysis. Unless we own
+        // every exclusion, the only safe upper bound is the serial path.
+        return analyze(held.NbThreads() == reserve ? slots : 1);
+    });
+}
+
+int opus_properties(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinders) {
     if (!base || !out || !cylinders) return 1;
     *cylinders = {};
     return guarded([&] {
@@ -222,8 +304,7 @@ int opus_measure(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinders) 
         TopExp::MapShapes(base->shape,TopAbs_SOLID,solids);
         GProp_GProps volume;
         BRepGProp::VolumeProperties(base->shape,volume);
-        *out = {volume.Mass(),size_t(faces.Size()),size_t(edges.Size()),size_t(solids.Size()),
-                int(BRepCheck_Analyzer(base->shape).IsValid())};
+        *out = {volume.Mass(),size_t(faces.Size()),size_t(edges.Size()),size_t(solids.Size()),0};
         std::vector<std::array<double,3>> holes;
         for (int i=1; i<=faces.Size(); ++i) {
             auto face = TopoDS::Face(faces(i));
@@ -263,7 +344,7 @@ int opus_bisect(const OpusShape *base,double x,OpusShape **out) {
     if (!base || !std::isfinite(x)) return 1;
     return guarded([&]{
         NCollection_List<TopoDS_Shape> args,tools;
-        args.Append(base->shape);
+        args.Append(replace_children(base->shape, children(base->shape)));
         tools.Append(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(x,0,0),gp_Dir(1,0,0))).Face());
         BRepAlgoAPI_Splitter split;
         occ::handle<Progress> progress=new Progress();
@@ -271,6 +352,7 @@ int opus_bisect(const OpusShape *base,double x,OpusShape **out) {
         split.SetRunParallel(false); split.Build(progress->Start());
         if (!split.IsDone() || split.HasErrors()) return 2;
         auto body=std::make_unique<OpusShape>(*base);
+        body->support.reset(); body->localized=false;
         body->shape=split.Shape(); forward(*body,*base,split); retain_edges(*body);
         *out=body.release(); return 0;
     });
