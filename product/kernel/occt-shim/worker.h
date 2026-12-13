@@ -18,7 +18,7 @@ int opus_worker_stats(OpusWorkerStats *out);
 typedef struct {
     int (*enter)(void);
     void (*leave)(void);
-    void (*stats)(OpusWorkerStats*);
+    void (*stats)(OpusWorkerStats *);
 } OpusWorkerApiV1;
 #ifdef __cplusplus
 }

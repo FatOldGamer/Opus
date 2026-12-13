@@ -64,9 +64,7 @@ fn dispatch(job: Job) -> Row {
         Some("C01") => Some(contracts::parameters(job.input)),
         Some("C02") => Some(sketch::run(job.input)),
         Some("C03" | "C04") => Some(parts::run(job.input)),
-        Some("C05") if !matches!(job.id.as_str(), "C05/assembly" | "C05/drawings") => {
-            Some(cutoff::run(job.input))
-        }
+        Some("C05") => Some(cutoff::run(job.input)),
         Some("C07") => Some(publication::run(job.input)),
         Some("C08") => Some(contracts::storage(job.input)),
         _ => None,

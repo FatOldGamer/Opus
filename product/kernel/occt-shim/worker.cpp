@@ -11,37 +11,38 @@
 #endif
 
 namespace {
-const OpusWorkerApiV1* resolve() noexcept {
+const OpusWorkerApiV1 *resolve() noexcept {
 #if defined(_WIN32)
     // Resolve only in the actual linked TKernel. Never load a second OCCT runtime.
     HMODULE linked = nullptr;
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCSTR>(&NCollection_BaseAllocator::CommonBaseAllocator),
-                           &linked)) {
-        using Query = const OpusWorkerApiV1* (*)();
+    if (GetModuleHandleExA(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCSTR>(&NCollection_BaseAllocator::CommonBaseAllocator), &linked)) {
+        using Query = const OpusWorkerApiV1 *(*)();
         auto query = reinterpret_cast<Query>(GetProcAddress(linked, "opus_occt_worker_api_v1"));
-        if (query) return query();
+        if (query)
+            return query();
     }
 #endif
     return nullptr;
 }
-const OpusWorkerApiV1* api() noexcept {
-    static const auto* const instance = resolve();
+const OpusWorkerApiV1 *api() noexcept {
+    static const auto *const instance = resolve();
     return instance;
 }
-}
+} // namespace
 
-int opus_worker_enter() {
-    return api() ? api()->enter() : 1;
-}
+int opus_worker_enter() { return api() ? api()->enter() : 1; }
 void opus_worker_leave() {
-    if (api()) api()->leave();
+    if (api())
+        api()->leave();
 }
-int opus_worker_stats(OpusWorkerStats* out) {
-    if (!out) return 2;
+int opus_worker_stats(OpusWorkerStats *out) {
+    if (!out)
+        return 2;
     *out = {};
-    if (!api()) return 1;
+    if (!api())
+        return 1;
     api()->stats(out);
     return 0;
 }

@@ -1,0 +1,39 @@
+{
+  "source": "08 M5.1 and 09 chapter 4, 13 December 2026",
+  "seed": 1729,
+  "resamples": 5000,
+  "reference_commit": "d576a8a343f0da9c01d0888bd703d5b25343dec7",
+  "paired_blocks": 20,
+  "allocator_blocks": 10,
+  "regression_limit": 1.05,
+  "regression": "Per workload median B/A > 1.05 and lower 95% bound > 1.00. When not established and half width > 0.05, double once, then inconclusive if still wide. No filtering.",
+  "workloads": [
+    "early",
+    "late",
+    "cold",
+    "batch8/1",
+    "batch8/8",
+    "analyzer12"
+  ],
+  "protocol": "Fresh process per arm per workload group, one untimed warmup per process except historical r2, A1 B A2 / B A1 A2 alternating. Report paired medians, A/A, 95% whole-block bootstrap. Stock on both builds.",
+  "rerun": "M5.0 baseline.py unchanged, 10 blocks. Trigger 10-block worker allocator comparison if either early outside 638 +/- 10% or late outside 91 +/- 10%. Measure both edits, cold build and validation sum.",
+  "spike": "10 blocks with A/A. Any input flag mutation or unsynchronized writes on shared TShapes preclude sharing native handles.",
+  "parity": "All C05 cases, existing contracts, 906 steps. Same B-rep digests and port keys for at least three documents at 1, 2, 4, 8.",
+  "branch_blocks": 20,
+  "branch_workers": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "speedup_min": {
+    "2": 1.6,
+    "4": 2.5
+  },
+  "branch_metric": "Median paired elapsed time ratio for the same part with four independent branches including validation and measurement, A/A for one worker.",
+  "gates": [
+    "no Rc in opus-graph",
+    "nested lane child returns or inherits without self-wait, loom negative control",
+    "FIFO for equal priority including wide request"
+  ]
+}

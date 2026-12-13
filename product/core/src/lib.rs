@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod publication;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Expression {
     Number(f64),
@@ -22,7 +22,7 @@ pub enum Dimension {
     Angle,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Quantity {
     pub value: f64,
     pub unit: Dimension,

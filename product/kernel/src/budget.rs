@@ -1,7 +1,11 @@
 //! Admission shared by Rust pools and direct kernel calls in this process.
 //! The process ceiling is the allocation from the host, not a per-pool allowance.
 use std::cell::RefCell;
-use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::sync::{self, Arc, LazyLock};
+
+mod admission;
+use admission::Gate;
+pub use admission::{Budget, Slot};
 
 pub static MAX_VALIDATION_THREADS: LazyLock<usize> =
     LazyLock::new(opus_occt_sys::part::max_validation_threads);
@@ -14,106 +18,27 @@ static LIMIT: LazyLock<usize> = LazyLock::new(|| {
     }
 });
 
-struct State {
-    busy: usize,
-    waiting: usize,
-}
-static STATE: Mutex<State> = Mutex::new(State {
-    busy: 0,
-    waiting: 0,
-});
-static WAKE: Condvar = Condvar::new();
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    // As in Workspace, recover after poisoning. No user code runs under
-    // these locks and an unwinding Slot must still return its reservation.
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-#[derive(Clone)]
-pub struct Budget {
-    limit: usize,
-    // Always locked after STATE. No locks are held while user code runs.
-    busy: Arc<Mutex<usize>>,
-}
+static HOST: LazyLock<Arc<Gate>> = LazyLock::new(|| Arc::new(Gate::new(*LIMIT)));
 static DIRECT: LazyLock<Budget> = LazyLock::new(|| Budget::new(*LIMIT));
 thread_local! {
     static LOCAL: RefCell<Option<Budget>> = const { RefCell::new(None) };
 }
 
-/// Owns the caller or a group of additional threads. Moving the caller to its
-/// lane transfers the reservation, including if the queue subsequently closes.
-pub struct Slot {
-    owner: Budget,
-    count: usize,
-}
-impl Drop for Slot {
-    fn drop(&mut self) {
-        if self.count == 0 {
-            return;
-        }
-        let mut state = lock(&STATE);
-        *lock(&self.owner.busy) -= self.count;
-        state.busy -= self.count;
-        if state.waiting != 0 {
-            WAKE.notify_all();
-        }
-    }
-}
-
 impl Budget {
     pub fn new(limit: usize) -> Self {
-        Self {
-            limit: limit.min(*LIMIT),
-            busy: Arc::new(Mutex::new(0)),
-        }
+        Self::on(&HOST, limit)
     }
 
-    pub fn limit(&self) -> usize {
-        self.limit
-    }
-
-    /// Atomically account for all lanes in a wave before any can borrow helpers.
+    /// The coordinator reserves a whole wave before dispatch. A lane must
+    /// return work to that coordinator instead of waiting for another wave.
     pub fn admit(&self, n: usize) -> std::io::Result<Vec<Slot>> {
-        if n == 0 || n > self.limit || LOCAL.with_borrow(Option::is_some) {
+        if LOCAL.with_borrow(Option::is_some) {
             return Err(std::io::Error::other("scheduler.invalid_admission"));
         }
-        let mut state = lock(&STATE);
-        state.waiting += 1;
-        while *LIMIT - state.busy < n || self.limit - *lock(&self.busy) < n {
-            state = WAKE
-                .wait(state)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-        }
-        state.waiting -= 1;
-        state.busy += n;
-        *lock(&self.busy) += n;
-        drop(state);
-        Ok((0..n)
-            .map(|_| Slot {
-                owner: self.clone(),
-                count: 1,
-            })
-            .collect())
-    }
-
-    fn helpers(&self) -> Slot {
-        let mut state = lock(&STATE);
-        let mut local = lock(&self.busy);
-        let count = if state.waiting == 0 {
-            (*MAX_VALIDATION_THREADS - 1)
-                .min(*LIMIT - state.busy)
-                .min(self.limit - *local)
-        } else {
-            0
-        };
-        *local += count;
-        state.busy += count;
-        Slot {
-            owner: self.clone(),
-            count,
-        }
+        self.wave(n)
     }
 }
+
 impl Slot {
     pub fn run<T>(self, work: impl FnOnce() -> T) -> T {
         struct Reset;
@@ -131,16 +56,25 @@ impl Slot {
     }
 }
 
-/// Outside a scheduler lane the caller still occupies one process slot.
-pub(crate) fn caller() -> Option<Slot> {
+/// An external thread does not inherit Rust TLS. Reject ambiguous entry
+/// during a wave rather than waiting on a slot that its parent could hold.
+pub(crate) fn caller() -> Result<Option<Slot>, crate::KernelError> {
     if LOCAL.with_borrow(Option::is_some) {
-        return None;
+        return Ok(None);
     }
-    DIRECT.admit(1).expect("one direct kernel caller").pop()
+    DIRECT
+        .direct()
+        .map(Some)
+        .map_err(|_| crate::KernelError::BudgetBusy)
 }
 
 pub(crate) fn validation() -> (usize, Slot) {
-    let lease = LOCAL.with_borrow(|owner| owner.as_ref().unwrap_or(&DIRECT).helpers());
+    let lease = LOCAL.with_borrow(|owner| {
+        owner
+            .as_ref()
+            .unwrap_or(&DIRECT)
+            .helpers(*MAX_VALIDATION_THREADS - 1)
+    });
     (1 + lease.count, lease)
 }
 
@@ -148,6 +82,7 @@ pub(crate) fn validation() -> (usize, Slot) {
 mod tests {
     use super::*;
     use crate::{Kernel, Occt, Operation, with_cancel};
+    use admission::lock;
     use std::sync::atomic::AtomicBool;
 
     #[test]
@@ -155,10 +90,10 @@ mod tests {
         let pool = Budget::new(8);
         let n = pool.limit();
         let poisoned = std::panic::catch_unwind(|| {
-            let _guard = pool.busy.lock().unwrap();
+            let _guard = pool.local().lock().unwrap();
             panic!("injected panic while holding the pool mutex")
         });
-        assert!(poisoned.is_err() && pool.busy.is_poisoned());
+        assert!(poisoned.is_err() && pool.local().is_poisoned());
         assert_eq!(
             *MAX_VALIDATION_THREADS,
             opus_occt_sys::part::max_validation_threads()
@@ -167,7 +102,7 @@ mod tests {
         batch.pop().unwrap().run(|| {
             let (total, _lease) = validation();
             assert_eq!(total, 1);
-            assert_eq!(lock(&STATE).busy, n);
+            assert_eq!(HOST.counts().0, n);
             assert!(pool.admit(1).is_err());
         });
         drop(batch);
@@ -179,7 +114,7 @@ mod tests {
         };
         pool.admit(1).unwrap().pop().unwrap().run(|| {
             assert_eq!(validation().0, 1);
-            assert_eq!(lock(&STATE).busy, *LIMIT);
+            assert_eq!(HOST.counts().0, *LIMIT);
         });
         drop(occupied);
         for width in 1..=n {
@@ -187,7 +122,7 @@ mod tests {
             b.admit(1).unwrap().pop().unwrap().run(|| {
                 let (slots, _guard) = validation();
                 assert_eq!(slots, width.min(*MAX_VALIDATION_THREADS));
-                assert_eq!(lock(&STATE).busy, slots);
+                assert_eq!(HOST.counts().0, slots);
             });
         }
         let result = std::panic::catch_unwind(|| {
@@ -197,7 +132,7 @@ mod tests {
             })
         });
         assert!(result.is_err());
-        assert_eq!(lock(&STATE).busy, 0);
+        assert_eq!(HOST.counts().0, 0);
         let body = Occt
             .apply(
                 None,
@@ -212,12 +147,60 @@ mod tests {
         let cancelled = AtomicBool::new(true);
         pool.admit(1).unwrap().pop().unwrap().run(|| {
             assert!(with_cancel(&cancelled, || Occt.measure(&body)).is_err());
-            assert_eq!(lock(&STATE).busy, 1);
+            assert_eq!(HOST.counts().0, 1);
             assert_eq!(validation().0, n.min(*MAX_VALIDATION_THREADS));
         });
         assert!(Occt.measure(&body).unwrap().valid);
         assert_eq!(before, Occt.serialize(&body).unwrap());
-        assert_eq!(lock(&STATE).busy, 0);
-        assert_eq!(*lock(&pool.busy), 0);
+        assert_eq!(HOST.counts().0, 0);
+        assert_eq!(*lock(pool.local()), 0);
+    }
+
+    #[test]
+    fn later_small_wave_and_helpers_do_not_overtake_a_wide_wave() {
+        use std::{
+            sync::mpsc,
+            thread,
+            time::{Duration, Instant},
+        };
+
+        // An isolated two-slot model also runs on a one-core CI host.
+        let gate = Arc::new(Gate::new(2));
+        let pool = Budget::on(&gate, 2);
+        let held = pool.admit(1).unwrap();
+        let (send, receive) = mpsc::channel();
+        let start = |n| {
+            let tx = send.clone();
+            let other = Budget::on(&gate, 2);
+            thread::spawn(move || tx.send((n, other.admit(n).unwrap())).unwrap())
+        };
+        let wait_queued = |n| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while gate.counts().2 != n {
+                assert!(
+                    receive.try_recv().is_err(),
+                    "a later request overtook the head"
+                );
+                assert!(Instant::now() < deadline, "admission watchdog");
+                thread::yield_now();
+            }
+        };
+        let wide = start(2);
+        wait_queued(1);
+        assert_eq!(pool.helpers(1).count, 0);
+        let small = start(1);
+        wait_queued(2);
+        assert_eq!(gate.counts(), (1, 1, 2));
+        drop(held);
+        let (first, slots) = receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(first, 2);
+        assert_eq!(gate.counts(), (2, 2, 1));
+        drop(slots);
+        let (last, slots) = receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(last, 1);
+        drop(slots);
+        wide.join().unwrap();
+        small.join().unwrap();
+        assert_eq!(gate.counts(), (0, 0, 0));
     }
 }

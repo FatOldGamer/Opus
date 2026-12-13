@@ -2,6 +2,8 @@ use super::{Bytes, Error, NativeBytes};
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
+mod transport;
+pub use transport::FrozenShape;
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Cancel {
@@ -142,6 +144,14 @@ fn bytes(fill: impl FnOnce(*mut Bytes) -> i32) -> Result<Vec<u8>, Error> {
     Ok(unsafe { std::slice::from_raw_parts(out.0.data, out.0.size) }.to_vec())
 }
 
+pub struct Properties {
+    pub volume: f64,
+    pub faces: usize,
+    pub edges: usize,
+    pub solids: usize,
+    pub holes: Vec<[f64; 3]>,
+}
+
 pub struct Measurement {
     pub volume: f64,
     pub faces: usize,
@@ -223,15 +233,31 @@ impl Shape {
         &self,
         grant: impl FnOnce() -> (usize, G),
     ) -> Result<Measurement, Error> {
+        let p = self.properties()?;
+        let valid = self.validate_budgeted(grant)?;
+        Ok(Measurement {
+            volume: p.volume,
+            faces: p.faces,
+            edges: p.edges,
+            solids: p.solids,
+            valid,
+            holes: p.holes,
+        })
+    }
+
+    pub fn validate_budgeted<G>(&self, grant: impl FnOnce() -> (usize, G)) -> Result<bool, Error> {
+        let (slots, _helpers) = grant();
+        let count = i32::try_from(slots).map_err(|_| Error::InvalidArgument)?;
+        let mut valid = 0;
+        // SAFETY: no pointer is retained and OCCT joins helpers before returning.
+        status(unsafe { opus_validate(self.0.as_ptr(), count, &mut valid) })?;
+        Ok(valid != 0)
+    }
+
+    pub fn properties(&self) -> Result<Properties, Error> {
         let mut m = Metrics::default();
         // SAFETY: both result slots are writable and the shape is alive.
         let data = bytes(|out| unsafe { opus_properties(self.0.as_ptr(), &mut m, out) })?;
-        {
-            let (slots, _helpers) = grant();
-            let count = i32::try_from(slots).map_err(|_| Error::InvalidArgument)?;
-            // SAFETY: no pointer is retained and OCCT joins helpers before returning.
-            status(unsafe { opus_validate(self.0.as_ptr(), count, &mut m.valid) })?;
-        }
         if data.len() % 24 != 0 {
             return Err(Error::KernelFailure);
         }
@@ -241,12 +267,11 @@ impl Shape {
                 std::array::from_fn(|i| f64::from_ne_bytes(p[8 * i..8 * i + 8].try_into().unwrap()))
             })
             .collect();
-        Ok(Measurement {
+        Ok(Properties {
             volume: m.volume,
             faces: m.faces,
             edges: m.edges,
             solids: m.solids,
-            valid: m.valid != 0,
             holes,
         })
     }

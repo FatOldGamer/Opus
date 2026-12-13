@@ -16,7 +16,9 @@ if ($Mode -eq 'Tidy') {
     # Treat external SDK headers as system headers, but include isolated.hxx
     # and the C ABI headers in the diagnostic scope via .clang-tidy.
     clang-tidy.exe --version
-    clang-format.exe --dry-run --Werror "$PSScriptRoot/shim_tests.cpp"
+    $formatFiles = @(Get-ChildItem -LiteralPath $shim -File -Recurse | Select-Object -ExpandProperty FullName)
+    if (!$formatFiles.Count) {throw 'No shim sources'}
+    clang-format.exe --dry-run --Werror @formatFiles "$PSScriptRoot/shim_tests.cpp"
     $flags=@('-std=c++20',"-I$shim",'-isystem',"$sdk/include")
     clang-tidy.exe "--config-file=$root/.clang-tidy" @sources -- @flags
     return

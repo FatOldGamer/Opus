@@ -34,3 +34,7 @@ path = "../../bench/m46_lifetimes.rs"
 [[example]]
 name = "opus-serial"
 path = "../../bench/serial_plate.rs"
+
+[[example]]
+name="opus-branches"
+path="../../bench/m51_branches.rs"

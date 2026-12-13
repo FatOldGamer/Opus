@@ -3,6 +3,7 @@
 #include "part.h"
 #include "worker.h"
 #include <cmath>
+#include <future>
 #include <cstdio>
 #include <cstring>
 #include <numbers>
@@ -72,6 +73,48 @@ void test_geometry() {
     check(status == 2 && !valid, "cancel validation");
     check(opus_validate(local.value, limit, &valid) == 0 && valid, "resume validation");
 }
+
+// The source and its owner are gone before either consumer sees the packet.
+// The two consumers may share the bytes, never a live OCCT object.
+void test_transfer(bool worker) {
+    constexpr OpusPoint corners[] = {{0, 0}, {48, 0}, {48, 24}, {0, 24}};
+    constexpr OpusPoint holes[] = {{10, 8}, {28, 8}};
+    Bytes packet, geometry, refs;
+    {
+        Shape plate, first, reference;
+        check(!opus_sweep(corners, 4, 10, 0, &plate.value), "transfer stock");
+        check(!opus_holes(plate.value, holes, 1, 4, 0, 1, &first.value), "transfer input");
+        check(!opus_cut(first.value, holes + 1, 1, 4, 0, 1, 0, &reference.value), "full reference");
+        check(!opus_serialize(reference.value, &geometry.value) &&
+                  !opus_ports(reference.value, &refs.value),
+              "transfer evidence");
+        check(!opus_freeze(first.value, &packet.value) && packet.value.data && packet.value.size,
+              "freeze");
+    }
+    auto consume = [&](int local) {
+        check(opus_worker_enter() == (worker ? 0 : 1), "consumer TKernel");
+        struct Lease {
+            bool active;
+            ~Lease() {
+                if (active)
+                    opus_worker_leave();
+            }
+        } lease{worker};
+        Shape input, output;
+        Bytes result, ports;
+        check(!opus_thaw(packet.value.data, packet.value.size, &input.value), "thaw");
+        check(!opus_cut(input.value, holes + 1, 1, 4, 0, 1, local, &output.value) &&
+                  opus_localized_cut(output.value) == local,
+              "transferred cut");
+        check(!opus_serialize(output.value, &result.value) && result.matches(geometry) &&
+                  !opus_ports(output.value, &ports.value) && ports.matches(refs),
+              "transfer parity");
+    };
+    auto a = std::async(std::launch::async, consume, 0);
+    auto b = std::async(std::launch::async, consume, 1);
+    a.get();
+    b.get();
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -89,6 +132,7 @@ int main(int argc, char **argv) try {
     check(opus_worker_stats(&stats) == (worker ? 0 : 1) && !stats.current_id &&
               stats.created == stats.released && stats.created == (worker ? 1u : 0u),
           "worker lease");
+    test_transfer(worker);
     std::printf("Shim checks passed (%s)\n", argv[1]);
     return 0;
 } catch (const std::exception &error) {

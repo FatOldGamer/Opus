@@ -1,10 +1,13 @@
 use opus_features::{Evidence, Part, Stage, build};
-use opus_graph::ports::{Graph, Mode, Rule};
-use opus_kernel::{Kernel, Occt};
+use opus_graph::{Graph, Job, Mode, Port, Rule, Snapshot, dispatch};
+use opus_kernel::{Kernel, Occt, budget::Budget};
+use opus_scheduler::Pool;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::sync::Arc;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Ports = BTreeMap<String, Value>;
 type NodeRow = (String, Vec<String>, String, Value);
@@ -16,67 +19,188 @@ struct GraphCase {
     nodes: Vec<NodeRow>,
 }
 
-fn expr(v: &Value, args: &[Value], parameter: &Value) -> Result<Value> {
+// A symbolic value is a number, string, or list in the portable C05 language.
+// A named field is a dependency in its own right, even at a shared source.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Field(String);
+impl Port<Value> for Field {
+    fn accepts(&self, value: &Value) -> bool {
+        !self.0.is_empty() && matches!(value, Value::Number(_) | Value::String(_) | Value::Array(_))
+    }
+}
+
+#[derive(PartialEq)]
+enum Program {
+    Source(Ports),
+    Compute(Arc<Ports>, Value),
+}
+type State = Snapshot<Program, Field, Value>;
+
+fn arithmetic(a: &Value, b: &Value, product: bool) -> Result<Value> {
+    if let (Some(x), Some(y)) = (a.as_i64(), b.as_i64()) {
+        let n = if product {
+            x.checked_mul(y)
+        } else {
+            x.checked_add(y)
+        };
+        return Ok(Value::from(n.ok_or("graph.overflow")?));
+    }
+    let x = a.as_f64().ok_or("graph.number")?;
+    let y = b.as_f64().ok_or("graph.number")?;
+    let n = if product { x * y } else { x + y };
+    Ok(Value::Number(
+        serde_json::Number::from_f64(n).ok_or("graph.overflow")?,
+    ))
+}
+
+fn bounds(v: &Value) -> Result<(&Value, &Value)> {
+    let [a, b] = v.as_array().ok_or("graph.interval")?.as_slice() else {
+        return Err("graph.interval".into());
+    };
+    if a.as_f64().ok_or("graph.interval")? > b.as_f64().ok_or("graph.interval")? {
+        return Err("graph.interval".into());
+    }
+    Ok((a, b))
+}
+
+fn expr(v: &Value, args: &[Arc<Value>], parameter: &Value) -> Result<Value> {
     let Some(list) = v.as_array() else {
         return Ok(v.clone());
     };
     let (op, operands) = list.split_first().ok_or("graph.empty_expression")?;
+    let eval = |x: &Value| expr(x, args, parameter);
     match (op.as_str(), operands) {
         (Some("arg"), [idx]) => Ok(args
-            .get(idx.as_u64().ok_or("graph.index")? as usize)
+            .get(usize::try_from(idx.as_u64().ok_or("graph.index")?)?)
             .ok_or("graph.index")?
+            .as_ref()
             .clone()),
         (Some("parameter"), []) => Ok(parameter.clone()),
-        (Some("list"), xs) => Ok(Value::Array(
-            xs.iter()
-                .map(|x| expr(x, args, parameter))
-                .collect::<Result<_>>()?,
+        (Some("list"), xs) => Ok(Value::Array(xs.iter().map(eval).collect::<Result<_>>()?)),
+        (Some("tail"), []) => Ok(Value::Array(
+            args.iter().skip(1).map(|a| a.as_ref().clone()).collect(),
         )),
         (Some("append"), [a, b]) => {
-            let mut items = expr(a, args, parameter)?
-                .as_array()
-                .ok_or("graph.list")?
-                .clone();
-            items.push(expr(b, args, parameter)?);
+            let Value::Array(mut items) = eval(a)? else {
+                return Err("graph.list".into());
+            };
+            items.push(eval(b)?);
             Ok(Value::Array(items))
+        }
+        (Some("sum" | "product"), [a, b]) => arithmetic(&eval(a)?, &eval(b)?, op == "product"),
+        (Some("translate_interval"), [a, b]) => {
+            let interval = eval(a)?;
+            let (lo, hi) = bounds(&interval)?;
+            let shift = eval(b)?;
+            Ok(Value::Array(vec![
+                arithmetic(lo, &shift, false)?,
+                arithmetic(hi, &shift, false)?,
+            ]))
+        }
+        (Some("interval_hull"), []) => {
+            let (mut lo, mut hi) = bounds(args.first().ok_or("graph.empty_hull")?)?;
+            for arg in &args[1..] {
+                let (a, b) = bounds(arg)?;
+                if a.as_f64() < lo.as_f64() {
+                    lo = a;
+                }
+                if b.as_f64() > hi.as_f64() {
+                    hi = b;
+                }
+            }
+            Ok(json!([lo, hi]))
         }
         _ => Err("graph.unsupported_expression".into()),
     }
 }
-fn graph(c: GraphCase) -> Result<Value> {
-    let mut nodes = vec![];
-    for (id, ports, rule, parameter) in c.nodes {
-        let mut reads = vec![];
-        for path in ports {
-            let (n, p) = path.rsplit_once('.').ok_or("graph.port")?;
-            reads.push((n.to_owned(), p.to_owned()));
-        }
-        nodes.push(Rule {
-            id,
-            reads,
-            rule: (c.rules.get(&rule).ok_or("graph.rule")?, parameter),
-        });
+
+fn compute(job: &Job<Program, Field, Value>) -> opus_graph::Result<Vec<Arc<Value>>> {
+    // All output lists use the same BTreeMap order as the type declarations.
+    match &job.rule.key {
+        Program::Source(ports) => Ok(ports.values().cloned().map(Arc::new).collect()),
+        Program::Compute(program, p) => program
+            .values()
+            .map(|code| {
+                expr(code, &job.inputs, p)
+                    .map(Arc::new)
+                    .map_err(|e| e.to_string())
+            })
+            .collect(),
     }
-    let g = Graph::new(c.source_id, nodes)?;
-    let compute = |(rule, p): &(&Ports, Value), args: &[Value]| {
-        rule.iter()
-            .map(|(k, v)| Ok((k.clone(), expr(v, args, p)?)))
-            .collect()
-    };
-    let [old, new] = c.source_revisions;
-    let (base, _) = g.run(Mode::Full, &BTreeMap::new(), old, compute)?;
-    let (full, all) = g.run(Mode::Full, &BTreeMap::new(), new.clone(), compute)?;
+}
+
+impl GraphCase {
+    fn plan(&self, version: usize) -> Result<Graph<Program, Field>> {
+        let source = &self.source_revisions[version];
+        let mut nodes = vec![Rule {
+            id: self.source_id.clone(),
+            reads: vec![],
+            outputs: source.keys().cloned().map(Field).collect(),
+            key: Program::Source(source.clone()),
+        }];
+        let rules: BTreeMap<_, _> = self
+            .rules
+            .iter()
+            .map(|(name, ports)| (name, Arc::new(ports.clone())))
+            .collect();
+        for (id, inputs, rule, parameter) in &self.nodes {
+            let mut reads = Vec::with_capacity(inputs.len());
+            for path in inputs {
+                let (n, p) = path.rsplit_once('.').ok_or("graph.port")?;
+                reads.push((n.to_owned(), Field(p.to_owned())));
+            }
+            let program = rules.get(rule).ok_or("graph.rule")?;
+            nodes.push(Rule {
+                id: id.clone(),
+                reads,
+                outputs: program.keys().cloned().map(Field).collect(),
+                key: Program::Compute(Arc::clone(program), parameter.clone()),
+            });
+        }
+        Ok(Graph::new(nodes)?)
+    }
+
+    // Hash every output, including reused intermediate ports. The independently
+    // computed Python snapshot uses the same canonical JSON field paths.
+    fn digest(&self, state: &State) -> Result<String> {
+        let mut map = BTreeMap::new();
+        let mut add = |id: &str, ports: &Ports| -> Result<()> {
+            for name in ports.keys() {
+                let value = state
+                    .get(id, &Field(name.clone()))
+                    .ok_or("graph.missing_value")?;
+                map.insert(format!("{id}.{name}"), value.as_ref());
+            }
+            Ok(())
+        };
+        add(&self.source_id, &self.source_revisions[1])?;
+        for (id, _, rule, _) in &self.nodes {
+            add(id, self.rules.get(rule).ok_or("graph.rule")?)?;
+        }
+        Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(&map)?)))
+    }
+}
+
+fn graph(c: GraphCase) -> Result<Value> {
+    let workers = Budget::new(c.nodes.len().max(1)).limit();
+    let pool = Pool::<()>::new(workers)?;
+    let execute = |jobs| dispatch(&pool, jobs, |_, _, job| compute(job));
+    let before = c.plan(0)?.run(Mode::Full, None, || Ok(()), execute)?;
+    let plan = c.plan(1)?;
+    let full = plan.run(Mode::Full, None, || Ok(()), execute)?;
     let mut parity = true;
-    let mut result = json!({"executed":{"full":all}});
+    let mut result = json!({"executed":{"full":full.executed},
+                             "port_sha256":{"full":c.digest(&full)?}});
     for (name, mode) in [
         ("coarse", Mode::Coarse),
         ("fine", Mode::Fine),
         ("reverse", Mode::Reverse),
     ] {
-        let (values, trace) = g.run(mode, &base, new.clone(), compute)?;
-        parity &= values == full;
-        result[name] = json!(trace.len());
-        result["executed"][name] = json!(trace);
+        let values = plan.run(mode, Some(&before), || Ok(()), execute)?;
+        parity &= values.same_outputs(&full);
+        result[name] = json!(values.executed.len());
+        result["executed"][name] = json!(values.executed);
+        result["port_sha256"][name] = json!(c.digest(&values)?);
     }
     result["parity"] = json!(parity);
     Ok(result)

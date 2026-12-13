@@ -9,6 +9,14 @@ let results = pool.run(1, |_, local| Occt.measure(&local.body))?;
 
 De limiet voor het proces is één keer bij het eerste gebruik bepaald. De host geeft het gereserveerde aantal slots door via `OPUS_COMPUTE_SLOTS`. De kern gebruikt maximaal de voor dit proces beschikbare paralleliteit. Bij een ongeldige waarde wordt de limiet één. Zonder externe toekenning geldt de door Rust gemelde beschikbare paralleliteit. Alle pools en rechtstreekse metingen in hetzelfde proces delen dit plafond. De rechtstreekse route van de contractadapter werkt ook zonder plannerpool.
 
+## Gelijktijdige aanroepen
+
+Expliciete taken uit `Pool::run` of `Budget::admit` delen één wachtrij in volgorde van aanmelding bij de procesvergrendeling. De huidige planner kent één voorrangsklasse. Een groep reserveert alle benodigde slots tegelijk. Een latere, kleine aanvraag wacht ook als ze nog zou passen. Helpers lenen alleen vrije ruimte als niemand wacht. Dit voorkomt uithongering van een brede aanvraag en kan tijdelijk slots ongebruikt laten.
+
+Een kerneloproep op de ingeplande thread gebruikt diens bestaande reservering. Een losse `std::thread::spawn` neemt de threadlokale reservering van de ouder niet over. Zolang een ingeplande golf slots bezit, krijgt een rechtstreekse kerneloproep zonder reservering onmiddellijk `kernel.BudgetBusy`. Dit geldt ook voor een onafhankelijke externe thread, omdat de kern zijn ouder niet betrouwbaar kan vaststellen. Een snelle vergelijking die geen ongelijkheid kan aantonen levert dan conservatief `false`. De exacte route blijft foutgevoelig en geeft de fout door.
+
+Gebruik de planner voor gelijktijdige hoofdtaken. Dien vanuit een ingeplande taak geen nieuwe blokkerende hoofdtaak in, ook niet via een losse kindthread. Zo'n aanvraag is een expliciete opdracht aan de coördinator om op capaciteit te wachten. De foutbeveiliging voor ongebonden kerneloproepen geldt niet voor het aanmaken van een nieuwe coördinator. Een native workerregistratie of een annuleringsvlag verleent nooit een rekenslot.
+
 Voor een Rust-werkproces onder de bestaande machinebrede planner levert `product.scheduler.host_budget.budgeted_process` de koppeling. De coördinator levert zijn gedeelde ComputeBudget, het commando, het aantal gereserveerde slots en de geheugenraming. Hij vraagt de reservering aan vóór het starten van één worker en geeft deze na het einde terug. Bij annulering of een timeout beëindigt de host eerst die worker. De reservering is eigendom van de coördinator. Bij een fatale crash van de coördinator is er geen garantie voor het beëindigen van de worker. Zelfstandig gestarte processen zonder host delen alleen de slots binnen hun eigen proces. Dubbele reserveringen voor hetzelfde werk moeten worden vermeden.
 
 ```python

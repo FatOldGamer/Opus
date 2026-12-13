@@ -12,3 +12,4 @@ opus-kernel.workspace = true
 opus-core = {path="../core"}
 opus-graph = {path="../core/graph"}
 opus-sketch = {path="../sketch"}
+opus-scheduler={path="../scheduler"}

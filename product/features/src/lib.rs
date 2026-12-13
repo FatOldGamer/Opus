@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 //! Resolve parametric feature ports and evaluate their ordered body dependencies.
 use opus_core::{Dimension, Expression, evaluate, resolve};
-use opus_graph::chain::Chain;
+mod lane;
+pub mod parallel;
+pub use lane::History;
 use opus_kernel::{Body, Edge, Finish, Kernel, KernelIdentity, Operation};
 use opus_sketch::Sketch;
 use serde::Deserialize;
@@ -10,12 +12,11 @@ use std::error::Error;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub type Steps = Vec<(String, Operation)>;
-pub type History = Chain<Operation, Stage>;
 pub struct Stage {
     pub body: Body,
     pub origin: (String, Vec<String>),
     identity: KernelIdentity,
-    ports: std::cell::OnceCell<Evidence>,
+    ports: std::sync::Arc<std::sync::OnceLock<Evidence>>,
 }
 impl std::ops::Deref for Stage {
     type Target = Body;
@@ -68,7 +69,7 @@ pub struct Part {
     profile: Vec<String>,
     features: Vec<Feature>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 struct Feature {
     id: String,
     kind: String,
@@ -78,6 +79,10 @@ struct Feature {
     suppressed: bool,
 }
 impl Part {
+    pub fn parallel_width(&self) -> Result<usize> {
+        let available = std::thread::available_parallelism().map_or(1, usize::from);
+        Ok(self.sketch.islands()?.len().max(1).min(available))
+    }
     pub fn edit(&mut self, name: &str, value: Expression) -> Result<()> {
         self.parameters
             .iter_mut()
@@ -99,9 +104,17 @@ impl Part {
         } else {
             self.sketch.profile(&self.profile, &table)?
         };
+        Self::resolve_features(&self.features, &self.profile, &profile, &table)
+    }
+    fn resolve_features(
+        features: &[Feature],
+        entity_ids: &[String],
+        profile: &[[f64; 2]],
+        table: &BTreeMap<String, opus_core::Quantity>,
+    ) -> Result<Steps> {
         let mut steps = Vec::new();
         let mut ids = BTreeSet::new();
-        for f in &self.features {
+        for f in features {
             if !ids.insert(&f.id) {
                 return Err("feature.duplicate_id".into());
             }
@@ -115,16 +128,16 @@ impl Part {
                     "count" => Dimension::Scalar,
                     _ => Dimension::Length,
                 };
-                let value = expr.as_ref().map(|e| resolve(e, &table, dim)).transpose()?;
+                let value = expr.as_ref().map(|e| resolve(e, table, dim)).transpose()?;
                 if ports.insert(name.as_str(), value).is_some() {
                     return Err("feature.duplicate_port".into());
                 }
             }
-            let mut op = operation(&profile, &f.kind, f.anchor.as_deref(), ports)?;
+            let mut op = operation(profile, &f.kind, f.anchor.as_deref(), ports)?;
             if let Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } =
                 &mut op
             {
-                entities.clone_from(&self.profile);
+                *entities = entity_ids.to_vec();
             }
             steps.push((f.id.clone(), op));
         }
@@ -262,29 +275,27 @@ pub fn build_checked(
     // Even identical input keys must miss after a kernel/writer/tolerance change.
     let identity = kernel.identity();
     let previous = previous.filter(|h| h.output().is_some_and(|s| s.identity == identity));
-    History::run(
-        steps,
-        previous,
-        |id, op, parent| {
-            let origin = match op {
-                Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } => {
-                    (id.to_owned(), entities.clone())
-                }
-                _ => parent.ok_or("feature.missing_parent")?.origin.clone(),
-            };
-            Ok(Stage {
-                body: kernel.apply(parent.map(|s| &s.body), op)?,
-                origin,
-                identity,
-                ports: Default::default(),
-            })
-        },
-        |a, b| {
-            if kernel.distinct(a, b) {
-                return Ok(false);
+    History::run(steps, previous, kernel, checkpoint)
+}
+impl Stage {
+    fn compute(k: &impl Kernel, id: &str, op: &Operation, parent: Option<&Self>) -> Result<Self> {
+        let origin = match op {
+            Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } => {
+                (id.to_owned(), entities.clone())
             }
-            Ok(a.evidence(kernel)?.equivalent(b.evidence(kernel)?))
-        },
-        checkpoint,
-    )
+            _ => parent.ok_or("feature.missing_parent")?.origin.clone(),
+        };
+        Ok(Self {
+            body: k.apply(parent.map(|s| &s.body), op)?,
+            origin,
+            identity: k.identity(),
+            ports: Default::default(),
+        })
+    }
+    fn same(&self, k: &impl Kernel, previous: &Stage) -> Result<bool> {
+        if k.distinct(self, previous) {
+            return Ok(false);
+        }
+        Ok(self.evidence(k)?.equivalent(previous.evidence(k)?))
+    }
 }

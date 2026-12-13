@@ -1,12 +1,15 @@
 #![forbid(unsafe_code)]
 //! Kernel-neutral operations. Shapes cross this first boundary as serialized B-reps.
 pub mod budget;
+mod transport;
+pub use transport::FrozenBody;
 
 #[derive(Debug)]
 pub enum KernelError {
     InvalidDimensions,
     OperationFailed,
     AllocationFailed,
+    BudgetBusy,
 }
 
 /// Exact evidence namespace: version, B-rep writer and tolerance in mm (IEEE bits).
@@ -64,11 +67,30 @@ pub struct HistoryRecord {
 }
 pub type NamedPorts = std::collections::BTreeMap<String, NamedPort>;
 impl Body {
+    /// Mass and topology on this owner lane, without running a validity check.
+    pub fn properties(&self) -> Result<Properties, KernelError> {
+        let _slot = budget::caller()?;
+        let p = self.0.properties()?;
+        Ok(Properties {
+            volume: p.volume,
+            faces: p.faces,
+            edges: p.edges,
+            solids: p.solids,
+            holes: p.holes,
+        })
+    }
+
+    /// Borrow helpers only while running the native validity check.
+    pub fn validate(&self) -> Result<bool, KernelError> {
+        let _slot = budget::caller()?;
+        Ok(self.0.validate_budgeted(budget::validation)?)
+    }
+
     pub fn localized_cut(&self) -> bool {
         self.0.localized_cut()
     }
     pub fn ports(&self) -> Result<NamedPorts, KernelError> {
-        let _slot = budget::caller();
+        let _slot = budget::caller()?;
         serde_json::from_slice(&self.0.ports()?).map_err(|_| KernelError::OperationFailed)
     }
 }
@@ -109,7 +131,30 @@ pub enum Finish {
     Chamfer,
 }
 
-#[derive(serde::Serialize, PartialEq, Debug)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Properties {
+    pub volume: f64,
+    pub faces: usize,
+    pub edges: usize,
+    pub solids: usize,
+    pub holes: Vec<[f64; 3]>,
+}
+
+impl Properties {
+    /// Join the validation result from the same immutable graph revision.
+    pub fn validated(self, valid: bool) -> Measurement {
+        Measurement {
+            volume: self.volume,
+            faces: self.faces,
+            edges: self.edges,
+            solids: self.solids,
+            valid,
+            holes: self.holes,
+        }
+    }
+}
+
+#[derive(serde::Serialize, PartialEq, Debug, Clone)]
 pub struct Measurement {
     pub volume: f64,
     pub faces: usize,
@@ -165,7 +210,7 @@ impl Kernel for FullOcct {
         } = operation
         {
             let body = parent.ok_or(KernelError::InvalidDimensions)?;
-            let _slot = budget::caller();
+            let _slot = budget::caller()?;
             Ok(Body(body.0.cut(centers, *diameter, *depth, false)?))
         } else {
             Occt.apply(parent, operation)
@@ -188,16 +233,20 @@ impl Kernel for Occt {
         )
     }
     fn distinct(&self, a: &Body, b: &Body) -> bool {
-        let _slot = budget::caller();
+        let Ok(_slot) = budget::caller() else {
+            // A rejected probe cannot prove inequality. Exact verification
+            // below the gate is fallible and propagates BudgetBusy.
+            return false;
+        };
         a.0.distinct(&b.0)
     }
     fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError> {
-        let _slot = budget::caller();
+        let _slot = budget::caller()?;
         Ok(opus_occt_sys::box_brep(dimensions_mm)?)
     }
     fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError> {
         use opus_occt_sys::part::Shape;
-        let _slot = budget::caller();
+        let _slot = budget::caller()?;
         let body = || parent.map(|b| &b.0).ok_or(KernelError::InvalidDimensions);
         Ok(Body(match operation {
             Operation::Bisect { x } => body()?.bisect(*x)?,
@@ -219,7 +268,7 @@ impl Kernel for Occt {
         }))
     }
     fn measure(&self, body: &Body) -> Result<Measurement, KernelError> {
-        let _slot = budget::caller();
+        let _slot = budget::caller()?;
         let m = body.0.measure_budgeted(budget::validation)?;
         Ok(Measurement {
             volume: m.volume,
@@ -231,7 +280,7 @@ impl Kernel for Occt {
         })
     }
     fn serialize(&self, body: &Body) -> Result<Vec<u8>, KernelError> {
-        let _slot = budget::caller();
+        let _slot = budget::caller()?;
         Ok(body.0.brep()?)
     }
 }

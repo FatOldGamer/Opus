@@ -28,14 +28,14 @@ impl std::fmt::Display for Failure {
     }
 }
 impl std::error::Error for Failure {}
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Relation(
     pub Option<String>,
     pub String,
     pub Vec<String>,
     #[serde(default)] pub Value,
 );
-#[derive(Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Geometry {
     pub points: BTreeMap<String, [f64; 2]>,
     #[serde(default)]
@@ -54,6 +54,57 @@ struct Solution {
     answer: numeric::Answer,
     rows: usize,
 }
+impl Island {
+    fn new(geometry: Geometry) -> Self {
+        Self {
+            layout: Layout::new(&geometry),
+            geometry,
+            dirty: true,
+            accepted: None,
+        }
+    }
+
+    fn candidate(&self, cursor: Option<(usize, [f64; 2])>) -> Result<Solution, Failure> {
+        let seed = self
+            .accepted
+            .as_ref()
+            .map_or(self.layout.initial.as_slice(), |s| &s.answer.values);
+        let rows = compile(&self.geometry, &self.layout, seed)?;
+        let answer = numeric::solve(&rows, seed, cursor)?;
+        if self
+            .layout
+            .circles
+            .values()
+            .any(|&r| answer.values[r] <= 0.)
+        {
+            return Err(Failure::plain("invalid_radius"));
+        }
+        Ok(Solution {
+            answer,
+            rows: rows.len(),
+        })
+    }
+
+    fn positions<'a>(
+        &'a self,
+        solution: &'a Solution,
+    ) -> impl Iterator<Item = (String, [f64; 2])> + 'a {
+        let values = &solution.answer.values;
+        self.layout
+            .points
+            .iter()
+            .map(move |(k, &i)| (k.clone(), [values[i], values[i + 1]]))
+    }
+}
+
+/// Evaluate one component already partitioned by the session, without a drag or warm start.
+pub(crate) fn solve_profile_island(
+    geometry: Geometry,
+) -> Result<BTreeMap<String, [f64; 2]>, Failure> {
+    let node = Island::new(geometry);
+    let solution = node.candidate(None)?;
+    Ok(node.positions(&solution).collect())
+}
 #[derive(Serialize)]
 pub struct Snapshot {
     pub positions_mm: BTreeMap<String, [f64; 2]>,
@@ -63,6 +114,12 @@ pub struct Snapshot {
     pub redundant_rows: usize,
     pub executed_islands: Vec<Vec<String>>,
     pub max_residual: f64,
+}
+struct Partition {
+    components: Vec<Geometry>,
+    points: BTreeMap<String, usize>,
+    dimensions: BTreeMap<String, (usize, usize)>,
+    ports: Vec<(usize, usize)>,
 }
 pub struct Session {
     islands: Vec<Island>,
@@ -77,8 +134,8 @@ fn root(parent: &[usize], mut i: usize) -> usize {
     i
 }
 
-impl Session {
-    pub fn new(g: Geometry) -> Result<Self, Failure> {
+impl Partition {
+    fn new(g: Geometry) -> Result<Self, Failure> {
         let index: BTreeMap<_, _> = g
             .points
             .keys()
@@ -162,12 +219,11 @@ impl Session {
             ports.push((group_indices[&group], constraints.len()));
             constraints.push(rel);
         }
-        let mut islands = vec![];
+        let components: Vec<_> = groups.into_values().collect();
         let mut points = BTreeMap::new();
         let mut dimensions = BTreeMap::new();
         let mut ids = BTreeSet::new();
-        for geometry in groups.into_values() {
-            let i = islands.len();
+        for (i, geometry) in components.iter().enumerate() {
             for k in geometry.points.keys() {
                 points.insert(k.clone(), i);
             }
@@ -179,19 +235,28 @@ impl Session {
                     dimensions.insert(id.clone(), (i, j));
                 }
             }
-            let layout = Layout::new(&geometry);
-            islands.push(Island {
-                geometry,
-                layout,
-                dirty: true,
-                accepted: None,
-            });
         }
         Ok(Self {
-            islands,
+            components,
             points,
             dimensions,
             ports,
+        })
+    }
+}
+
+pub(crate) fn profile_islands(g: Geometry) -> Result<Vec<Geometry>, Failure> {
+    Ok(Partition::new(g)?.components)
+}
+
+impl Session {
+    pub fn new(g: Geometry) -> Result<Self, Failure> {
+        let partition = Partition::new(g)?;
+        Ok(Self {
+            islands: partition.components.into_iter().map(Island::new).collect(),
+            points: partition.points,
+            dimensions: partition.dimensions,
+            ports: partition.ports,
         })
     }
     pub fn edit(&mut self, id: &str, value: Value) -> Result<(), Failure> {
@@ -240,28 +305,9 @@ impl Session {
             if !node.dirty && cursor.is_none() {
                 continue;
             }
-            let seed = node
-                .accepted
-                .as_ref()
-                .map_or(node.layout.initial.as_slice(), |s| &s.answer.values);
-            let rows = compile(&node.geometry, &node.layout, seed)?;
-            let answer = numeric::solve(&rows, seed, cursor)?;
-            if node
-                .layout
-                .circles
-                .values()
-                .any(|&r| answer.values[r] <= 0.)
-            {
-                return Err(Failure::plain("invalid_radius"));
-            }
+            let solution = node.candidate(cursor)?;
             executed.push(node.layout.points.keys().cloned().collect());
-            candidates.push((
-                i,
-                Solution {
-                    answer,
-                    rows: rows.len(),
-                },
-            ));
+            candidates.push((i, solution));
         }
         for (i, s) in candidates {
             self.islands[i].accepted = Some(s);
@@ -283,11 +329,7 @@ impl Session {
             snapshot.dof += a.values.len() - a.rank;
             snapshot.redundant_rows += s.rows - a.rank;
             snapshot.max_residual = snapshot.max_residual.max(a.residual);
-            for (k, &i) in &node.layout.points {
-                snapshot
-                    .positions_mm
-                    .insert(k.clone(), [a.values[i], a.values[i + 1]]);
-            }
+            snapshot.positions_mm.extend(node.positions(s));
             for (k, &i) in &node.layout.circles {
                 snapshot.radii_mm.insert(k.clone(), a.values[i]);
             }

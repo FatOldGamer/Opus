@@ -68,17 +68,30 @@ impl<S: Default + 'static> Pool<S> {
         active: usize,
         work: impl Fn(usize, &mut S) -> R + Send + Sync + 'static,
     ) -> io::Result<Vec<R>> {
-        let lanes = self
-            .lanes
-            .get(..active)
-            .ok_or_else(|| io::Error::other("scheduler.over_budget"))?;
+        if active > self.workers() {
+            return Err(io::Error::other("scheduler.over_budget"));
+        }
+        self.run_on(&(0..active).collect::<Vec<_>>(), work)
+    }
+    /// Sparse waves reserve only occupied lanes, even if state resides on
+    /// a high-numbered worker. Sorted unique indices also fix result order.
+    pub fn run_on<R: Send + 'static>(
+        &self,
+        lanes: &[usize],
+        work: impl Fn(usize, &mut S) -> R + Send + Sync + 'static,
+    ) -> io::Result<Vec<R>> {
+        if lanes.last().is_some_and(|&i| i >= self.workers())
+            || lanes.windows(2).any(|p| p[0] >= p[1])
+        {
+            return Err(io::Error::other("scheduler.invalid_lanes"));
+        }
         let work = Arc::new(work);
-        let mut results = Vec::with_capacity(active);
+        let mut results = Vec::with_capacity(lanes.len());
         for wave in lanes.chunks(self.budget.limit()) {
             let slots = self.budget.admit(wave.len())?;
             let mut replies = Vec::with_capacity(wave.len());
-            for (lane, slot) in wave.iter().zip(slots) {
-                let i = results.len() + replies.len();
+            for (&i, slot) in wave.iter().zip(slots) {
+                let lane = &self.lanes[i];
                 let (tx, rx) = mpsc::channel();
                 let work = Arc::clone(&work);
                 lane.sender
@@ -123,6 +136,9 @@ mod tests {
         pool.run(4, |lane, v| *std::rc::Rc::make_mut(v) = lane + 1)
             .unwrap();
         assert_eq!(pool.run(4, |_, v| **v).unwrap(), [1, 2, 3, 4]);
+        assert_eq!(pool.run_on(&[1, 3], |_, v| **v).unwrap(), [2, 4]);
+        assert!(pool.run_on(&[3, 3], |_, _| ()).is_err());
+        assert!(pool.run_on(&[4], |_, _| ()).is_err());
         assert!(pool.run(5, |_, _| ()).is_err());
     }
 }

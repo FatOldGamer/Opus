@@ -1,10 +1,15 @@
 use opus_core::Expression;
-use opus_features::{History, Part, build, profile_steps};
+use opus_features::{
+    History, Part, build,
+    parallel::{BranchDocument, Evaluator},
+    profile_steps,
+};
 use opus_kernel::{Kernel, Measurement, Occt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::error::Error;
+use std::sync::{Arc, atomic::AtomicBool};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn observe(s: &History) -> Result<(Measurement, Value)> {
@@ -40,19 +45,33 @@ pub fn run(case: Value) -> Result<Value> {
         return Ok(result);
     }
     let DocumentCase {
-        mut document,
+        document,
         parameter,
         value,
     } = serde_json::from_value(case)?;
-    let initial = build(&Occt, document.steps()?, None)?;
-    let (base, trace) = observe(&initial)?;
+    let mut doc = BranchDocument {
+        part: document,
+        branches: vec![],
+    };
+    let mut evaluator = Evaluator::new(doc.part.parallel_width()?)?;
+    let mut calculate = |doc: &BranchDocument, incremental: bool| -> Result<(Measurement, Value)> {
+        let token = Arc::new(AtomicBool::new(false));
+        let mut results = if incremental {
+            evaluator.edit(doc, token)?
+        } else {
+            evaluator.run(doc, token)?
+        };
+        let reply = results.pop().ok_or("graph.missing_output")?;
+        let trace = json!({"sha256":format!("{:x}",Sha256::digest(&reply.brep)), "bytes":reply.brep.len(),
+            "reused":evaluator.reused,"recomputed":evaluator.recomputed,"executed":evaluator.executed()});
+        Ok((reply.measurement, trace))
+    };
+    let (base, trace) = calculate(&doc, false)?;
     match (parameter, value) {
         (Some(name), Some(expr)) => {
-            document.edit(&name, expr)?;
-            let incremental = build(&Occt, document.steps()?, Some(&initial))?;
-            let full = build(&Occt, document.fresh_steps()?, None)?;
-            let (inc, inc_trace) = observe(&incremental)?;
-            let (fresh, full_trace) = observe(&full)?;
+            doc.part.edit(&name, expr)?;
+            let (inc, inc_trace) = calculate(&doc, true)?;
+            let (fresh, full_trace) = calculate(&doc, false)?;
             Ok(
                 json!({"same_measure":inc==fresh,"incremental":inc,"full":fresh,
                       "diagnostic":{"initial":trace,"incremental":inc_trace,"full":full_trace}}),
