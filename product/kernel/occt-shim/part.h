@@ -19,8 +19,8 @@ int opus_cut(const OpusShape *body, const OpusPoint *centers, size_t count, doub
              double depth, int through, int localize, OpusShape **out);
 int opus_localized_cut(const OpusShape *body);
 int opus_distinct(const OpusShape *a, const OpusShape *b);
-int opus_edge_finish(const OpusShape *body, double size, int chamfer, int rear_top,
-                     OpusShape **out);
+int opus_edge_finish(const OpusShape *body, double size, int chamfer, size_t index,
+                     size_t orientation, OpusShape **out);
 int opus_measure(const OpusShape *body, OpusMeasure *out, OpusBytes *cylinders);
 /* Split route for budgeted callers. Properties alone never certify validity. */
 int opus_properties(const OpusShape *body, OpusMeasure *out, OpusBytes *cylinders);
@@ -32,7 +32,11 @@ int opus_serialize(const OpusShape *body, OpusBytes *out);
 /* Internal only. Thaw requires intact bytes from this process, never file data. */
 int opus_freeze(const OpusShape *body, OpusBytes *out);
 int opus_thaw(const uint8_t *data, size_t size, OpusShape **out);
-int opus_ports(const OpusShape *body, OpusBytes *out);
+/* Native words, one-based global TopExp indices. Zero denotes no image.
+   The buffer belongs to the caller and must be released with opus_bytes_free. */
+int opus_topology(const OpusShape *body, OpusBytes *out);
+/* [TopAbs type, mass, center X, Y, Z] for a single edge or surface. */
+int opus_witness(const OpusShape *body, size_t index, size_t orientation, double out[5]);
 int opus_bisect(const OpusShape *body, double x, OpusShape **out);
 typedef struct {
     int (*poll)(const void *);

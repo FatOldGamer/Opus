@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 use opus_kernel::{
-    Body, Edge, Finish, FrozenBody, Kernel, Measurement, NamedPorts, Occt, Operation,
+    Body, Finish, FrozenBody, Kernel, Measurement, NamedPorts, Occt, Operation, RefId,
     WorkerContext, with_cancel,
 };
 use std::sync::atomic::AtomicBool;
@@ -50,7 +50,7 @@ fn separate_lanes_rebuild_identical_shapes_and_keep_trim_support_and_history() {
         hole(50.),
         Operation::Bisect { x: 45. },
         Operation::Finish {
-            edge: Edge::RearTop,
+            edge: RefId::from("rear_top"),
             kind: Finish::Fillet,
             size: 2.,
         },

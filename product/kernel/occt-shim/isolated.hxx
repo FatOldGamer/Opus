@@ -153,42 +153,52 @@ bool merge_trims(const TopoDS_Shape &prior, TopoDS_Shape &fresh, std::vector<int
         return false;
     Shapes result = {added.front()};
     for (int i : selector.Indices()) {
-        result.push_back(wires[i]);
+        // A whole boolean rebuilds each inner wire of the trimmed surface,
+        // retaining its edges. Mirror that container boundary so IsSame gives
+        // the same raw answer for every subshape, including the wires.
+        result.push_back(i == count ? wires[i] : replace_children(wires[i], children(wires[i])));
         order.push_back(i - 1);
     }
     fresh = replace_children(fresh, result);
     return true;
 }
 
-// Remap the actual OCCT history of the local boolean onto the evolving support.
-// The named edges must retain their identities. The sole named cap must have
-// exactly one successor, and no generated/deleted members are inferred.
+// A local cut operates on the original support. Translate operator inputs
+// and outputs for each rebuilt container and both trimmed surfaces. Old
+// cylindrical walls and boundary edges retain their physical identities.
 struct Remap {
+    struct Pair {
+        TopoDS_Shape parent, source, trimmed, merged;
+    };
     BRepAlgoAPI_Cut &op;
-    TopoDS_Shape parent, source, trimmed, merged;
+    std::array<Pair, 4> pairs;
     NCollection_List<TopoDS_Shape> mapped;
-    const TopoDS_Shape &input(const TopoDS_Shape &s) const { return s.IsSame(parent) ? source : s; }
-    const NCollection_List<TopoDS_Shape> &Modified(const TopoDS_Shape &s) {
-        if (!s.IsSame(parent))
-            return op.Modified(s);
+    const TopoDS_Shape &input(const TopoDS_Shape &s) const {
+        for (const auto &item : pairs)
+            if (s.IsSame(item.parent))
+                return item.source;
+        return s;
+    }
+    const NCollection_List<TopoDS_Shape> &translate(const NCollection_List<TopoDS_Shape> &list) {
         mapped.Clear();
-        for (const auto &mod : op.Modified(source)) {
-            if (!mod.IsSame(trimmed))
-                throw Standard_Failure("unexpected local modification");
-            mapped.Append(merged.Oriented(mod.Orientation()));
+        for (const auto &s : list) {
+            const auto it = std::find_if(pairs.begin(), pairs.end(),
+                                         [&](const auto &pair) { return s.IsSame(pair.trimmed); });
+            mapped.Append(it == pairs.end() ? s : it->merged.Oriented(s.Orientation()));
         }
         return mapped;
     }
+    const NCollection_List<TopoDS_Shape> &Modified(const TopoDS_Shape &s) {
+        return translate(op.Modified(input(s)));
+    }
     const NCollection_List<TopoDS_Shape> &Generated(const TopoDS_Shape &s) {
-        return op.Generated(input(s));
+        return translate(op.Generated(input(s)));
     }
     bool IsDeleted(const TopoDS_Shape &s) { return op.IsDeleted(input(s)); }
 };
 
 std::unique_ptr<OpusShape> isolated_cut(const OpusShape &base,
                                         const NCollection_List<TopoDS_Shape> &tools) try {
-    if (base.refs[0].size() != 1)
-        return {};
     auto &stock = *base.support;
     NCollection_List<TopoDS_Shape> args;
     args.Append(replace_children(stock.solid, children(stock.solid)));
@@ -207,14 +217,15 @@ std::unique_ptr<OpusShape> isolated_cut(const OpusShape &base,
     const size_t sides = stock.profile.size(), fixed = sides + 2;
     if (fresh.faces.size() != fixed + 1 || prior.faces.size() <= fixed)
         return {};
-    const auto &top = base.refs[0][0];
-    const auto &mods = cut.Modified(stock.top);
-    if (mods.Extent() != 1)
-        return {};
-    auto trimmed = mods.First();
-    if (cut.IsDeleted(stock.top))
-        return {};
-    TopoDS_Shape merged;
+    Remap history{cut, {}, {}};
+    for (size_t j = 0; j < stock.caps.size(); ++j) {
+        const auto &source = stock.caps[j];
+        const auto &changes = cut.Modified(source);
+        if (changes.Extent() != 1 || cut.IsDeleted(source))
+            return {};
+        history.pairs[j].source = source;
+        history.pairs[j].trimmed = changes.First();
+    }
     std::vector<int> order;
     int caps = 0;
     for (size_t i = 0; i < fixed; ++i) {
@@ -222,26 +233,29 @@ std::unique_ptr<OpusShape> isolated_cut(const OpusShape &base,
         auto &b = fresh.faces[i];
         if (a.IsEqual(b))
             continue;
-        if (a.Orientation() != b.Orientation() ||
-            a.NbChildren() != prior.faces.size() - fixed + 1 || a.IsSame(top) != b.IsSame(trimmed))
+        if (a.Orientation() != b.Orientation() || a.NbChildren() != prior.faces.size() - fixed + 1)
             return {};
+        auto &pair = history.pairs[b.IsSame(history.pairs[0].trimmed) ? 0 : 1];
+        if (!b.IsSame(pair.trimmed) || !pair.parent.IsNull())
+            return {};
+        pair.parent = a;
         std::vector<int> indices;
         if (!merge_trims(a, b, indices, prior.faces, fixed, fresh.faces.back()))
             return {};
-        if (a.IsSame(top))
-            merged = b;
+        pair.merged = b;
         if (caps == 0)
             order = std::move(indices);
         else if (order != indices)
             return {};
         ++caps;
     }
-    if (caps != 2 || merged.IsNull())
+    if (caps != 2)
         return {};
-    for (size_t i = 1; i < base.refs.size(); ++i)
-        for (const auto &s : base.refs[i])
-            if (cut.IsDeleted(s) || !cut.Modified(s).IsEmpty() || !cut.Generated(s).IsEmpty())
-                return {};
+    for (const auto &member : base.members)
+        if (member.ShapeType() == TopAbs_EDGE &&
+            (cut.IsDeleted(member) || !cut.Modified(member).IsEmpty() ||
+             !cut.Generated(member).IsEmpty()))
+            return {};
     auto wall = fresh.faces.back();
     fresh.faces.resize(fixed);
     for (int idx : order)
@@ -252,13 +266,15 @@ std::unique_ptr<OpusShape> isolated_cut(const OpusShape &base,
     out->stock_height = base.stock_height;
     out->support = base.support;
     out->localized = true;
-    Remap history{cut, top, stock.top, trimmed, merged, {}};
-    forward(*out, base, history);
-    for (const auto &change : out->history[0])
-        for (const auto &member : change.generated)
-            if (!member[0])
-                return {};
-    retain_edges(*out);
+    Boundary result;
+    if (!result.read(out->shape))
+        return {};
+    auto original_shell = children(args.First());
+    if (original_shell.size() != 1)
+        return {};
+    history.pairs[2] = {prior.solid, args.First(), fresh.solid, result.solid};
+    history.pairs[3] = {prior.shell, original_shell.front(), fresh.shell, result.shell};
+    history_data(*out, base, history);
     return out;
 } catch (const Standard_Failure &) {
     // An unsupported topology is not an edit failure. Retry on the actual parent.

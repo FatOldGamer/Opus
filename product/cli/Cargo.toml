@@ -38,3 +38,7 @@ path = "../../bench/serial_plate.rs"
 [[example]]
 name="opus-branches"
 path="../../bench/m51_branches.rs"
+
+[[example]]
+name="opus-mutations"
+path="../../bench/m52_mutations.rs"

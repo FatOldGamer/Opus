@@ -47,22 +47,16 @@
 
 // Immutable geometric support, shared only while all intervening trims are isolated.
 struct Support {
-    TopoDS_Shape solid, top;
+    TopoDS_Shape solid;
+    std::array<TopoDS_Shape, 2> caps;
     std::vector<OpusPoint> profile;
 };
-// The two named edges are established by the extrusion history. A lost or ambiguous
-// edge stays unresolved. Later edits must never bind it to a new extremal edge.
+
 struct OpusShape {
     TopoDS_Shape shape;
-    TopoDS_Edge front_bottom, rear_top;
     double stock_height = 0;
-    std::array<std::vector<TopoDS_Shape>, 4> refs;
-    using Members = std::vector<std::array<size_t, 2>>;
-    struct Change {
-        bool deleted, retained;
-        Members modified, generated;
-    };
-    std::array<std::vector<Change>, 4> history;
+    std::vector<TopoDS_Shape> members;
+    std::vector<size_t> topology;
     std::shared_ptr<const Support> support;
     bool localized = false;
 };
@@ -74,43 +68,6 @@ class Progress final : public Message_ProgressIndicator {
     bool UserBreak() override { return token.poll && token.poll(token.context); }
     void Show(const Message_ProgressScope &, bool) override {}
 };
-template <class Op>
-void forward(OpusShape &dest, const OpusShape &src, Op &op, BRepBuilderAPI_Copy *copy = nullptr) {
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> index;
-    TopExp::MapShapes(dest.shape, index);
-    for (size_t i = 0; i < src.refs.size(); ++i) {
-        dest.refs[i].clear();
-        dest.history[i].clear();
-        for (const auto &source : src.refs[i]) {
-            const auto prior = copy ? copy->ModifiedShape(source) : source;
-            const auto &modified = op.Modified(prior);
-            auto members = [&](const auto &shapes) {
-                OpusShape::Members list;
-                for (const auto &s : shapes)
-                    list.push_back({size_t(index.FindIndex(s)), size_t(s.Orientation())});
-                std::sort(list.begin(), list.end());
-                return list;
-            };
-            const auto modified_ids = members(modified);
-            auto add = [&](const TopoDS_Shape &s) {
-                if (s.ShapeType() != prior.ShapeType() || !index.Contains(s))
-                    return;
-                auto &v = dest.refs[i];
-                if (std::none_of(v.begin(), v.end(),
-                                 [&](const auto &old) { return old.IsSame(s); }))
-                    v.push_back(s);
-            };
-            add(prior);
-            for (const auto &s : modified)
-                add(s);
-            const auto &generated = op.Generated(prior);
-            for (const auto &s : generated)
-                add(s);
-            dest.history[i].push_back(
-                {op.IsDeleted(prior), index.Contains(prior), modified_ids, members(generated)});
-        }
-    }
-}
 template <class Fn> int guarded(Fn fn) noexcept {
     try {
         return fn();
@@ -127,14 +84,9 @@ void bytes(const void *src, size_t count, OpusBytes *out) {
     std::memcpy(data.get(), src, count);
     *out = {data.release(), count};
 }
-void retain_edges(OpusShape &body) {
-    auto unique = [&](size_t i) {
-        return body.refs[i].size() == 1 ? TopoDS::Edge(body.refs[i][0]) : TopoDS_Edge();
-    };
-    body.front_bottom = unique(1);
-    body.rear_top = unique(3);
-}
 } // namespace
+
+#include "topology.hxx"
 
 int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusShape **out) {
     if (!out)
@@ -144,14 +96,12 @@ int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusSha
         return 1;
     return guarded([&] {
         std::vector<TopoDS_Vertex> vertices;
-        double ymin = p[0].y, ymax = ymin, area = 0;
+        double area = 0;
         for (size_t i = 0; i < n; ++i) {
             if (!std::isfinite(p[i].x) || !std::isfinite(p[i].y))
                 return 1;
             const auto next = p[(i + 1) % n];
             area += (p[i].x - p[0].x) * (next.y - p[0].y) - (p[i].y - p[0].y) * (next.x - p[0].x);
-            ymin = std::min(ymin, p[i].y);
-            ymax = std::max(ymax, p[i].y);
             vertices.push_back(BRepBuilderAPI_MakeVertex(gp_Pnt(p[i].x, p[i].y, 0)).Vertex());
         }
         if (!(area > 0))
@@ -167,33 +117,13 @@ int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusSha
         if (revolve) {
             BRepPrimAPI_MakeRevol op(face, gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)),
                                      amount * std::numbers::pi / 180);
-            body->shape = op.Shape();
+            sweep_data(*body, op, face, edges);
         } else {
             BRepPrimAPI_MakePrism op(face, gp_Vec(0, 0, amount));
-            body->shape = op.Shape();
+            sweep_data(*body, op, face, edges);
             body->stock_height = amount;
-            body->refs[0].push_back(op.LastShape());
-            size_t front = 0, rear = 0;
-            for (size_t i = 0; i < n; ++i) {
-                const auto next = p[(i + 1) % n];
-                if (std::abs(p[i].y - ymin) <= 1e-7 && std::abs(next.y - ymin) <= 1e-7) {
-                    body->front_bottom = TopoDS::Edge(op.FirstShape(edges[i]));
-                    ++front;
-                    body->refs[1].push_back(body->front_bottom);
-                    body->refs[2].push_back(op.LastShape(edges[i]));
-                }
-                if (std::abs(p[i].y - ymax) <= 1e-7 && std::abs(next.y - ymax) <= 1e-7) {
-                    body->rear_top = TopoDS::Edge(op.LastShape(edges[i]));
-                    ++rear;
-                    body->refs[3].push_back(body->rear_top);
-                }
-            }
-            if (front != 1)
-                body->front_bottom.Nullify();
-            if (rear != 1)
-                body->rear_top.Nullify();
-            body->support =
-                std::make_shared<Support>(Support{body->shape, op.LastShape(), {p, p + n}});
+            body->support = std::make_shared<Support>(
+                Support{body->shape, {op.FirstShape(), op.LastShape()}, {p, p + n}});
         }
         *out = body.release();
         return 0;
@@ -251,35 +181,32 @@ int opus_cut(const OpusShape *base, const OpusPoint *centers, size_t n, double d
         cut.Build(progress->Start());
         if (!cut.IsDone() || cut.HasErrors())
             return 2;
-        auto body = std::make_unique<OpusShape>(*base);
-        if (!first)
-            body->support.reset();
-        body->localized = false;
+        auto body = std::make_unique<OpusShape>();
+        if (first)
+            body->support = base->support;
+        body->stock_height = base->stock_height;
         body->shape = cut.Shape();
-        forward(*body, *base, cut);
-        retain_edges(*body);
+        history_data(*body, *base, cut);
         *out = body.release();
         return 0;
     });
 }
 
-int opus_edge_finish(const OpusShape *base, double size, int chamfer, int rear, OpusShape **out) {
+int opus_edge_finish(const OpusShape *base, double size, int chamfer, size_t index,
+                     size_t orientation, OpusShape **out) {
     if (!out)
         return 1;
     *out = nullptr;
     if (!base || !(size > 0) || !std::isfinite(size))
         return 1;
     return guarded([&] {
-        const auto edge = rear ? base->rear_top : base->front_bottom;
-        if (edge.IsNull())
+        if (!index || index > base->members.size() || orientation > TopAbs_EXTERNAL ||
+            base->members[index - 1].ShapeType() != TopAbs_EDGE)
             return 1;
+        const auto edge = base->members[index - 1].Oriented(TopAbs_Orientation(orientation));
         BRepBuilderAPI_Copy copy(base->shape);
         auto body = std::make_unique<OpusShape>();
         body->stock_height = base->stock_height;
-        if (!base->front_bottom.IsNull())
-            body->front_bottom = TopoDS::Edge(copy.ModifiedShape(base->front_bottom));
-        if (!base->rear_top.IsNull())
-            body->rear_top = TopoDS::Edge(copy.ModifiedShape(base->rear_top));
         const auto target = TopoDS::Edge(copy.ModifiedShape(edge));
         occ::handle<Progress> progress = new Progress();
         if (chamfer) {
@@ -289,7 +216,7 @@ int opus_edge_finish(const OpusShape *base, double size, int chamfer, int rear, 
             if (!op.IsDone())
                 return 2;
             body->shape = op.Shape();
-            forward(*body, *base, op, &copy);
+            history_data(*body, *base, op, &copy);
         } else {
             BRepFilletAPI_MakeFillet op(copy.Shape());
             op.Add(size, target);
@@ -297,9 +224,8 @@ int opus_edge_finish(const OpusShape *base, double size, int chamfer, int rear, 
             if (!op.IsDone())
                 return 2;
             body->shape = op.Shape();
-            forward(*body, *base, op, &copy);
+            history_data(*body, *base, op, &copy);
         }
-        retain_edges(*body);
         *out = body.release();
         return 0;
     });
@@ -430,82 +356,11 @@ int opus_bisect(const OpusShape *base, double x, OpusShape **out) {
         split.Build(progress->Start());
         if (!split.IsDone() || split.HasErrors())
             return 2;
-        auto body = std::make_unique<OpusShape>(*base);
-        body->support.reset();
-        body->localized = false;
+        auto body = std::make_unique<OpusShape>();
+        body->stock_height = base->stock_height;
         body->shape = split.Shape();
-        forward(*body, *base, split);
-        retain_edges(*body);
+        history_data(*body, *base, split);
         *out = body.release();
-        return 0;
-    });
-}
-
-int opus_ports(const OpusShape *base, OpusBytes *out) {
-    if (!base || !out)
-        return 1;
-    *out = {};
-    return guarded([&] {
-        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> index;
-        TopExp::MapShapes(base->shape, index);
-        const char *names[] = {"face", "front_bottom", "front_top", "rear_top"};
-        std::ostringstream s;
-        s.imbue(std::locale::classic());
-        s << std::setprecision(17) << "{";
-        for (size_t i = 0; i < base->refs.size(); ++i) {
-            if (i)
-                s << ",";
-            s << '"' << names[i] << "\":{\"indices\":[";
-            bool first = true;
-            for (const auto &ref : base->refs[i]) {
-                if (!first)
-                    s << ',';
-                first = false;
-                s << '[' << index.FindIndex(ref) << ',' << int(ref.Orientation()) << ']';
-            }
-            s << "],\"witness\":[";
-            first = true;
-            for (const auto &ref : base->refs[i]) {
-                GProp_GProps p;
-                if (ref.ShapeType() == TopAbs_FACE)
-                    BRepGProp::SurfaceProperties(ref, p);
-                else
-                    BRepGProp::LinearProperties(ref, p);
-                auto c = p.CentreOfMass();
-                if (!first)
-                    s << ',';
-                first = false;
-                s << '[' << int(ref.ShapeType()) << ',' << p.Mass() << ',' << c.X() << ',' << c.Y()
-                  << ',' << c.Z() << ']';
-            }
-            s << "],\"history\":[";
-            first = true;
-            for (const auto &h : base->history[i]) {
-                if (!first)
-                    s << ',';
-                first = false;
-                auto members = [&](const OpusShape::Members &list) {
-                    s << '[';
-                    for (size_t j = 0; j < list.size(); ++j) {
-                        if (j)
-                            s << ',';
-                        s << '[' << list[j][0] << ',' << list[j][1] << ']';
-                    }
-                    s << ']';
-                };
-                s << "{\"deleted\":" << (h.deleted ? "true" : "false")
-                  << ",\"retained\":" << (h.retained ? "true" : "false");
-                s << ",\"modified\":";
-                members(h.modified);
-                s << ",\"generated\":";
-                members(h.generated);
-                s << '}';
-            }
-            s << "]}";
-        }
-        s << "}";
-        auto data = s.str();
-        bytes(data.data(), data.size(), out);
         return 0;
     });
 }

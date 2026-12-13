@@ -2,6 +2,8 @@ use super::{Bytes, Error, NativeBytes};
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
+mod topology;
+pub use topology::{Change, Member, Topology};
 mod transport;
 pub use transport::FrozenShape;
 #[repr(C)]
@@ -51,7 +53,6 @@ struct Metrics {
 
 unsafe extern "C" {
     fn opus_set_cancel(next: Cancel) -> Cancel;
-    fn opus_ports(body: *const c_void, out: *mut Bytes) -> i32;
     fn opus_distinct(a: *const c_void, b: *const c_void) -> i32;
     fn opus_localized_cut(body: *const c_void) -> i32;
     fn opus_bisect(body: *const c_void, x: f64, out: *mut *mut c_void) -> i32;
@@ -76,7 +77,8 @@ unsafe extern "C" {
         body: *const c_void,
         size: f64,
         chamfer: i32,
-        rear: i32,
+        index: usize,
+        orientation: usize,
         out: *mut *mut c_void,
     ) -> i32;
     fn opus_serialize(body: *const c_void, out: *mut Bytes) -> i32;
@@ -170,10 +172,6 @@ impl Shape {
         // SAFETY: the owner holds the shape for the duration of this read.
         unsafe { opus_localized_cut(self.0.as_ptr()) == 1 }
     }
-    pub fn ports(&self) -> Result<Vec<u8>, Error> {
-        // SAFETY: the live body is borrowed and the output buffer belongs to its RAII wrapper.
-        bytes(|out| unsafe { opus_ports(self.0.as_ptr(), out) })
-    }
     pub fn bisect(&self, x: f64) -> Result<Self, Error> {
         // SAFETY: synchronous native call returning an independently owned shape.
         shape(|out| unsafe { opus_bisect(self.0.as_ptr(), x, out) })
@@ -213,10 +211,17 @@ impl Shape {
             )
         })
     }
-    pub fn finish(&self, size: f64, chamfer: bool, rear: bool) -> Result<Self, Error> {
+    pub fn finish(&self, size: f64, chamfer: bool, member: Member) -> Result<Self, Error> {
         // SAFETY: the native operation copies the input and transfers a fresh result.
         shape(|out| unsafe {
-            opus_edge_finish(self.0.as_ptr(), size, chamfer.into(), rear.into(), out)
+            opus_edge_finish(
+                self.0.as_ptr(),
+                size,
+                chamfer.into(),
+                member[0],
+                member[1],
+                out,
+            )
         })
     }
     pub fn brep(&self) -> Result<Vec<u8>, Error> {

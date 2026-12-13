@@ -10,6 +10,7 @@ pub enum KernelError {
     OperationFailed,
     AllocationFailed,
     BudgetBusy,
+    Reference(Status),
 }
 
 /// Exact evidence namespace: version, B-rep writer and tolerance in mm (IEEE bits).
@@ -29,7 +30,12 @@ pub trait Kernel {
     fn serialize(&self, body: &Body) -> Result<Vec<u8>, KernelError>;
 }
 
-pub struct Body(opus_occt_sys::part::Shape);
+pub use opus_references::{
+    Binding, HistoryRecord, NamedPort, NamedPorts, RefId, Status, finish_reference,
+};
+use opus_references::{Change, Member, Primitive, Sweep, Table, Witness};
+
+pub struct Body(opus_occt_sys::part::Shape, Table);
 /// One lease per OS worker. Drop lane-local state before dropping this guard.
 pub struct WorkerContext {
     _lease: opus_occt_sys::worker::Worker,
@@ -52,20 +58,6 @@ impl WorkerContext {
 pub fn with_cancel<T>(flag: &std::sync::atomic::AtomicBool, run: impl FnOnce() -> T) -> T {
     opus_occt_sys::part::with_cancel(flag, run)
 }
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq)]
-pub struct NamedPort {
-    pub indices: Vec<[usize; 2]>,
-    pub witness: Vec<[f64; 5]>,
-    pub history: Vec<HistoryRecord>,
-}
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
-pub struct HistoryRecord {
-    pub deleted: bool,
-    pub retained: bool,
-    pub modified: Vec<[usize; 2]>,
-    pub generated: Vec<[usize; 2]>,
-}
-pub type NamedPorts = std::collections::BTreeMap<String, NamedPort>;
 impl Body {
     /// Mass and topology on this owner lane, without running a validity check.
     pub fn properties(&self) -> Result<Properties, KernelError> {
@@ -91,7 +83,54 @@ impl Body {
     }
     pub fn ports(&self) -> Result<NamedPorts, KernelError> {
         let _slot = budget::caller()?;
-        serde_json::from_slice(&self.0.ports()?).map_err(|_| KernelError::OperationFailed)
+        Ok(self.1.measure(|member| self.0.witness(member))?)
+    }
+    pub fn witness(&self, member: Member) -> Result<Witness, KernelError> {
+        let _slot = budget::caller()?;
+        Ok(self.0.witness(member)?)
+    }
+    pub fn identify_source(&mut self, id: &str) {
+        self.1.set_source(id);
+    }
+    pub fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
+        self.1.pin(id).map_err(KernelError::Reference)
+    }
+    fn sweep(
+        shape: opus_occt_sys::part::Shape,
+        operation: Primitive,
+        entities: &[String],
+        profile: &[[f64; 2]],
+    ) -> Result<Self, KernelError> {
+        let raw = shape.topology()?;
+        let table = Table::from_sweep(Sweep {
+            operation,
+            profile,
+            entities,
+            ends: &raw.ends,
+            walls: &raw.walls,
+            tolerance: opus_occt_sys::part::kernel_tolerance(),
+        })
+        .ok_or(KernelError::InvalidDimensions)?;
+        Ok(Self(shape, table))
+    }
+    fn follow(&self, shape: opus_occt_sys::part::Shape) -> Result<Self, KernelError> {
+        let raw = shape.topology()?;
+        let table = self
+            .1
+            .advance(
+                |i| {
+                    let h = raw.history.get(i)?;
+                    Some(Change {
+                        deleted: h.deleted,
+                        retained: h.retained,
+                        modified: &h.modified,
+                        generated: &h.generated,
+                    })
+                },
+                |i, edge| raw.kinds.get(i) == Some(if edge { &6 } else { &4 }),
+            )
+            .ok_or(KernelError::OperationFailed)?;
+        Ok(Self(shape, table))
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -115,15 +154,10 @@ pub enum Operation {
         depth: Option<f64>,
     },
     Finish {
-        edge: Edge,
+        edge: RefId,
         kind: Finish,
         size: f64,
     },
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Edge {
-    FrontBottom,
-    RearTop,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Finish {
@@ -211,7 +245,7 @@ impl Kernel for FullOcct {
         {
             let body = parent.ok_or(KernelError::InvalidDimensions)?;
             let _slot = budget::caller()?;
-            Ok(Body(body.0.cut(centers, *diameter, *depth, false)?))
+            body.follow(body.0.cut(centers, *diameter, *depth, false)?)
         } else {
             Occt.apply(parent, operation)
         }
@@ -247,25 +281,47 @@ impl Kernel for Occt {
     fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError> {
         use opus_occt_sys::part::Shape;
         let _slot = budget::caller()?;
-        let body = || parent.map(|b| &b.0).ok_or(KernelError::InvalidDimensions);
-        Ok(Body(match operation {
-            Operation::Bisect { x } => body()?.bisect(*x)?,
+        let body = || parent.ok_or(KernelError::InvalidDimensions);
+        match operation {
             Operation::Extrude {
-                profile, height, ..
-            } if parent.is_none() => Shape::sweep(profile, *height, false)?,
+                profile,
+                height,
+                entities,
+            } if parent.is_none() => Body::sweep(
+                Shape::sweep(profile, *height, false)?,
+                Primitive::Extrude,
+                entities,
+                profile,
+            ),
             Operation::Revolve {
-                profile, degrees, ..
-            } if parent.is_none() => Shape::sweep(profile, *degrees, true)?,
+                profile,
+                degrees,
+                entities,
+            } if parent.is_none() => Body::sweep(
+                Shape::sweep(profile, *degrees, true)?,
+                Primitive::Revolve,
+                entities,
+                profile,
+            ),
+            Operation::Bisect { x } => {
+                let b = body()?;
+                b.follow(b.0.bisect(*x)?)
+            }
             Operation::Holes {
                 centers,
                 diameter,
                 depth,
-            } => body()?.cut(centers, *diameter, *depth, Self::local_cut_enabled())?,
-            Operation::Finish { edge, kind, size } => {
-                body()?.finish(*size, *kind == Finish::Chamfer, *edge == Edge::RearTop)?
+            } => {
+                let b = body()?;
+                b.follow(b.0.cut(centers, *diameter, *depth, Self::local_cut_enabled())?)
             }
-            _ => return Err(KernelError::InvalidDimensions),
-        }))
+            Operation::Finish { edge, kind, size } => {
+                let b = body()?;
+                let member = b.1.edge(edge).map_err(KernelError::Reference)?;
+                b.follow(b.0.finish(*size, *kind == Finish::Chamfer, member)?)
+            }
+            _ => Err(KernelError::InvalidDimensions),
+        }
     }
     fn measure(&self, body: &Body) -> Result<Measurement, KernelError> {
         let _slot = budget::caller()?;

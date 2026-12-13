@@ -46,6 +46,14 @@ void test_geometry() {
     constexpr OpusPoint holes[] = {{10, 8}, {28, 8}};
     Shape plate, first, full, local;
     check(opus_sweep(corners, 4, 10, 0, &plate.value) == 0, "extrude");
+    double witness[5]{};
+    Shape invalid;
+    check(opus_witness(plate.value, 0, 0, witness) == 1 &&
+              opus_witness(plate.value, 1, 0, witness) == 1 &&
+              opus_witness(plate.value, 1, 0, nullptr) == 1 &&
+              opus_edge_finish(plate.value, 1, 0, 0, 0, &invalid.value) == 1 &&
+              opus_edge_finish(plate.value, 1, 0, 1, 4, &invalid.value) == 1 && !invalid.value,
+          "reject invalid subshape arguments");
     check(opus_holes(plate.value, holes, 1, 4, 0, 1, &first.value) == 0, "first hole");
     check(opus_cut(first.value, holes + 1, 1, 4, 0, 1, 0, &full.value) == 0, "full cut");
     check(opus_cut(first.value, holes + 1, 1, 4, 0, 1, 1, &local.value) == 0, "local cut");
@@ -55,9 +63,9 @@ void test_geometry() {
     check(opus_serialize(full.value, &left.value) == 0 &&
               opus_serialize(local.value, &right.value) == 0 && left.matches(right),
           "B-rep");
-    check(opus_ports(full.value, &refs.value) == 0 &&
-              opus_ports(local.value, &other_refs.value) == 0 && refs.matches(other_refs),
-          "reference ports");
+    check(opus_topology(full.value, &refs.value) == 0 &&
+              opus_topology(local.value, &other_refs.value) == 0 && refs.matches(other_refs),
+          "raw subshape history");
     OpusMeasure m{};
     check(opus_measure(local.value, &m, &cylinders.value) == 0 && m.valid && m.solids == 1 &&
               m.faces == 8 && cylinders.value.size == 6 * sizeof(double) &&
@@ -86,7 +94,7 @@ void test_transfer(bool worker) {
         check(!opus_holes(plate.value, holes, 1, 4, 0, 1, &first.value), "transfer input");
         check(!opus_cut(first.value, holes + 1, 1, 4, 0, 1, 0, &reference.value), "full reference");
         check(!opus_serialize(reference.value, &geometry.value) &&
-                  !opus_ports(reference.value, &refs.value),
+                  !opus_topology(reference.value, &refs.value),
               "transfer evidence");
         check(!opus_freeze(first.value, &packet.value) && packet.value.data && packet.value.size,
               "freeze");
@@ -107,7 +115,7 @@ void test_transfer(bool worker) {
                   opus_localized_cut(output.value) == local,
               "transferred cut");
         check(!opus_serialize(output.value, &result.value) && result.matches(geometry) &&
-                  !opus_ports(output.value, &ports.value) && ports.matches(refs),
+                  !opus_topology(output.value, &ports.value) && ports.matches(refs),
               "transfer parity");
     };
     auto a = std::async(std::launch::async, consume, 0);

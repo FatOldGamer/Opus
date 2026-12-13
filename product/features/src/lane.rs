@@ -76,7 +76,7 @@ impl History {
             let prev = parent
                 .map(|p| local.get(p).ok_or("feature.missing_parent").map(Rc::as_ref))
                 .transpose()?;
-            let next = Stage::compute(k, id, op, prev)?;
+            let next = Stage::compute(k, id, op, prev, previous.and_then(|h| h.stage(id)))?;
             if let Some(old) = previous.and_then(|h| h.stage(id)) {
                 let equal = next.same(k, old)?;
                 if equal {

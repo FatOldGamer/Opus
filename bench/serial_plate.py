@@ -16,6 +16,8 @@ from statistics import median
 import subprocess
 import time
 
+from m52_witness import BREPS, check_ports
+
 ROOT = Path(__file__).resolve().parents[1]
 SEED, BLOCKS, RESAMPLES = 1729, 12, 5000
 # (recomputed features, exact reuse, comparisons with the old history)
@@ -64,7 +66,31 @@ def reference():
     return {"cold": expected}
 
 
-def analytic(case, m, refs=None):
+def schema_v2(record):
+    schema = record.get("reference_schema", 1)
+    check(schema in (1, 2), "unknown reference schema")
+    return schema == 2
+
+
+def full_signature(exe, fixture, case="cold"):
+    """Unscored FullOcct request in a separate process, before any timed arms."""
+    data = json.dumps(dict(arm="before", case=case)) + "\n"
+    response = subprocess.check_output([exe, fixture], input=data.encode(), timeout=180)
+    row = json.loads(response)
+    check(row["measure"]["valid"] and row["local_cuts"] == 0, "FullOcct preflight")
+    return [row["brep_sha256"], row["bytes"], row["metadata_sha256"]]
+
+
+def checked_signatures(signatures):
+    old = reference()
+    check(signatures["cold"][:2] == old["cold"][:2], "M4.6 cold bytes")
+    for name, (brep, size, ports) in signatures.items():
+        check(brep == BREPS[name][-1] and size > 0 and len(bytes.fromhex(ports)) == 32,
+              ("FullOcct signature", name))
+    return dict(signatures)
+
+
+def analytic(case, m, refs=None, *, v2=False):
     height = 14 if case == "height" else 12
     width = 1210 if case == "width" else 1200
     changed = {"early": 0, "late": 149}.get(case)
@@ -78,6 +104,8 @@ def analytic(case, m, refs=None):
     if refs is not None:
         centre = [(width * 80 * c - math.pi * math.fsum(h[i] * h[2]**2 for h in holes)) / area
                   for i, c in enumerate((width / 2, 40))]
+        if v2:
+            return check_ports(case, refs, width, height, area, centre, check)
         expected = {"face": [4, area, *centre, height], "front_bottom": [6, width, width / 2, 0, 0],
                     "front_top": [6, width, width / 2, 0, height], "rear_top": [6, width, width / 2, 80, height]}
         check(refs.keys() == expected.keys(), "reference set")
@@ -90,22 +118,26 @@ def analytic(case, m, refs=None):
             check(change["modified"] == (ref["indices"] if key == "face" else []), (case, key, change))
 
 
-def verify_stages(rows):
+def verify_stages(rows, *, v2=True):
     check([r["case"] for r in rows] == ["cold", "early", "late", "height", "width", "middle"], "coverage")
     witnesses = reference()
     ids = ["Extrusie"] + [f"Gat {i:03d}" for i in range(1, 151)]
     for row in rows:
         case, stages = row["case"], row["stages"]
-        analytic(case, row["measure"], row["references"])
+        analytic(case, row["measure"], row["references"], v2=v2)
         check([s["id"] for s in stages] == ids, "preserve order")
         start = {"early": 1, "late": 150, "middle": 75}.get(case, 0)
         check(row["recomputed"] == list(range(start, 151)) and row["reused"] == list(range(start)), case)
         check(row["decisions"] == ([] if case == "cold" else [[s, False] for s in ids[start:]]), case)
-        for stage in stages:
-            check(stage["live"] == stage["fresh"] and stage["ports"] == stage["fresh_ports"], stage["id"])
+        for stage, prior in zip(stages, BREPS[case], strict=True):
+            check(stage["live"] == stage["fresh"] == prior, stage["id"])
+            check(stage["ports"] == stage["fresh_ports"] and len(bytes.fromhex(stage["ports"])) == 32,
+                  stage["id"])
         if case in witnesses:
             brep, _, ports = witnesses[case]
-            check([stages[-1]["live"], stages[-1]["ports"]] == [brep, ports], "historical parity")
+            check(stages[-1]["live"] == brep, "M4.6 geometry")
+            if not v2:
+                check(stages[-1]["ports"] == ports, "M4.6 reference schema")
 
 
 def inject_error(rows):
@@ -122,6 +154,7 @@ def inject_error(rows):
 def geometry(target, base, exe, require_local):
     reference()  # Check the three M4.6 inputs against their seals before starting OCCT.
     paths = git("ls-files", "product", "bench/serial_plate.py", "bench/serial_plate.rs",
+                "bench/m52_witness.py", "bench/audit/criteria/m52-breps.json",
                 "evidence/m4.6/SHA256SUMS", "evidence/m4.6/scaling.json",
                 "evidence/m4.6/fixtures.json", "evidence/m4.6/plate150-0.brep").splitlines()
     sources = {path: digest(ROOT / path) for path in paths}
@@ -146,7 +179,7 @@ def geometry(target, base, exe, require_local):
     stages = sum(len(r["stages"]) for r in rows)
     localized = {r["case"]: sum(s["localized"] for s in r["stages"]) for r in rows}
     output = target / "geometry.json"
-    save(output, dict(**base, cases=rows, stages=stages, localized=localized, negative_control=control))
+    save(output, dict(**base, reference_schema=2, cases=rows, stages=stages, localized=localized, negative_control=control))
     save(target / "environment.json",
          dict(**base, seed=SEED, workers=1, require_local=require_local, sources=sources,
               binaries={exe.name: binary}, sha256={output.name: digest(output)}))
@@ -191,9 +224,13 @@ def compare(blocks, phase):
     return result
 
 
-def summarize(target, base):
+def summarize(target, base, full=None):
     groups = {case: [{} for _ in range(BLOCKS)] for case in WORK}
-    witnesses = reference()
+    if schema_v2(base):
+        check(full and full.keys() == WORK.keys(), "missing FullOcct witnesses")
+        witnesses = checked_signatures(full)
+    else:
+        witnesses = reference()
     longest = longest_warm = 0
     timed = warm = 0
     with (target / "samples.jsonl").open(encoding="utf8") as lines:
@@ -225,13 +262,13 @@ def summarize(target, base):
                 ratios="speedup A/B, aa A1/A2, bb B1/B2", cases=cases)
 
 
-def collect(target, base):
+def collect(target, base, full):
     import ctypes as c
     from m46_contention import host_times
     from m46_product import call, process, write
     from m46_scope import memory
 
-    witnesses = reference()
+    witnesses = checked_signatures(full)
     with (target / "samples.jsonl").open("x", encoding="utf8", newline="\n") as out, \
             (target / "worker.stderr").open("x", encoding="utf8") as err, \
             process([EXE, SOURCE / "fixtures.json"], err) as worker:
@@ -287,15 +324,19 @@ def main():
         check(all(digest(target / k) == v for k, v in env["sha256"].items()), "output seals")
         base = {k: env[k] for k in ("run_id", "git_commit", "dirty")}
         if (target / "geometry.json").is_file():
-            rows = json.loads((target / "geometry.json").read_bytes())["cases"]
-            verify_stages(rows)
+            record = json.loads((target / "geometry.json").read_bytes())
+            rows = record["cases"]
+            v2 = schema_v2(record)
+            verify_stages(rows, v2=v2)
             if args.inject_error:
-                verify_stages(inject_error(rows)[0])
+                verify_stages(inject_error(rows)[0], v2=v2)
             print("geometry verified")
             return
         if args.inject_error:
             parser.error("--inject-error requires a geometry result")
-        result = summarize(target, base)
+        if schema_v2(env):
+            base["reference_schema"] = 2
+        result = summarize(target, base, env.get("full_signatures"))
         check(result == json.loads((target / "summary.json").read_text()), "summary mismatch")
         print(json.dumps(result, indent=2))
         return
@@ -310,6 +351,7 @@ def main():
     original = json.loads((ROOT / "evidence/m4.6-scope/environment.json").read_text())["host"]
     check(host == original, "host changed")
     paths = git("ls-files", "product", "bench/serial_plate.*",
+                "bench/m52_witness.py", "bench/audit/criteria/m52-breps.json",
                 "bench/m46_scope.py", "bench/m46_product.py", "bench/m46_contention.py",
                 "evidence/m4.6-scope/environment.json", "evidence/m4.6/SHA256SUMS", "evidence/m4.6/scaling.json",
                 "evidence/m4.6/fixtures.json", "evidence/m4.6/plate150-0.brep").splitlines()
@@ -321,13 +363,15 @@ def main():
     check(wheel[dll.name] != digest(dll), "missing worker allocator")
     binaries = {p.name: digest(p) for p in (EXE, dll)}
     target.mkdir(exist_ok=False)
-    collect(target, base)
-    save(target / "summary.json", summarize(target, base))
+    base["reference_schema"] = 2
+    full = {k: full_signature(EXE, SOURCE / "fixtures.json", k) for k in WORK}
+    collect(target, base, full)
+    save(target / "summary.json", summarize(target, base, full))
     check(not git("status", "--porcelain") and git("rev-parse", "HEAD") == base["git_commit"],
           "workspace changed")
     check(all(digest(p) == binaries[p.name] for p in (EXE, dll)), "binary changed")
     save(target / "environment.json",
-         dict(**base, host=host, seed=SEED, mask="0x5555", workers=1, sources=sources,
+         dict(**base, host=host, seed=SEED, mask="0x5555", workers=1, sources=sources, full_signatures=full,
               binaries=binaries, wheel=wheel, sha256={p.name: digest(p) for p in sorted(target.iterdir())}))
 
 

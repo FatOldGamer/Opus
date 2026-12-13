@@ -9,7 +9,7 @@
 
 namespace {
 namespace transfer {
-constexpr uint32_t version = 0x4f505301;
+constexpr uint32_t version = 0x4f505302;
 struct Writer {
     std::ostringstream stream{std::ios::binary};
     BinTools_ShapeSet shapes;
@@ -17,14 +17,6 @@ struct Writer {
     template <class T> void scalar(T x) {
         static_assert(std::is_arithmetic_v<T>);
         stream.write(reinterpret_cast<const char *>(&x), sizeof(x));
-    }
-
-    void members(const OpusShape::Members &items) {
-        scalar(items.size());
-        for (auto [index, orientation] : items) {
-            scalar(index);
-            scalar(orientation);
-        }
     }
 
     void write(const OpusShape &body) {
@@ -36,11 +28,9 @@ struct Writer {
         shapes.Add(body.shape);
         if (body.support) {
             shapes.Add(body.support->solid);
-            shapes.Add(body.support->top);
+            for (const auto &cap : body.support->caps)
+                shapes.Add(cap);
         }
-        for (const auto &refs : body.refs)
-            for (const auto &ref : refs)
-                shapes.Add(ref);
         shapes.Write(stream);
         shapes.Write(body.shape, stream);
         scalar(body.stock_height);
@@ -48,27 +38,20 @@ struct Writer {
         scalar(uint8_t(bool(body.support)));
         if (body.support) {
             shapes.Write(body.support->solid, stream);
-            shapes.Write(body.support->top, stream);
+            for (const auto &cap : body.support->caps)
+                shapes.Write(cap, stream);
             scalar(body.support->profile.size());
             for (auto point : body.support->profile) {
                 scalar(point.x);
                 scalar(point.y);
             }
         }
-        for (const auto &refs : body.refs) {
-            scalar(refs.size());
-            for (const auto &ref : refs)
-                shapes.Write(ref, stream);
-        }
-        for (const auto &changes : body.history) {
-            scalar(changes.size());
-            for (const auto &change : changes) {
-                scalar(uint8_t(change.deleted));
-                scalar(uint8_t(change.retained));
-                members(change.modified);
-                members(change.generated);
-            }
-        }
+        scalar(body.members.size());
+        for (const auto &member : body.members)
+            shapes.Write(member, stream);
+        scalar(body.topology.size());
+        for (auto item : body.topology)
+            scalar(item);
     }
 };
 
@@ -103,14 +86,6 @@ struct Reader {
             throw std::runtime_error("missing capsule shape");
     }
 
-    void members(OpusShape::Members &items) {
-        items.resize(count());
-        for (auto &item : items) {
-            item[0] = scalar<size_t>();
-            item[1] = scalar<size_t>();
-        }
-    }
-
     void read(OpusShape &body) {
         if (scalar<uint32_t>() != version)
             throw std::runtime_error("invalid capsule version");
@@ -122,7 +97,8 @@ struct Reader {
         if (scalar<uint8_t>()) {
             auto support = std::make_shared<Support>();
             read_shape(support->solid);
-            read_shape(support->top);
+            for (auto &cap : support->caps)
+                read_shape(cap);
             support->profile.resize(count());
             for (auto &point : support->profile) {
                 point.x = scalar<double>();
@@ -130,23 +106,22 @@ struct Reader {
             }
             body.support = std::move(support);
         }
-        for (auto &refs : body.refs) {
-            refs.resize(count());
-            for (auto &ref : refs)
-                read_shape(ref);
+        ShapeIndex index;
+        TopExp::MapShapes(body.shape, index);
+        if (count() != size_t(index.Size()))
+            throw std::runtime_error("changed member count");
+        body.members = in_order(index);
+        for (const auto &member : body.members) {
+            TopoDS_Shape original;
+            read_shape(original);
+            if (!original.IsEqual(member))
+                throw std::runtime_error("changed member order");
         }
-        for (auto &changes : body.history) {
-            changes.resize(count());
-            for (auto &change : changes) {
-                change.deleted = scalar<uint8_t>() != 0;
-                change.retained = scalar<uint8_t>() != 0;
-                members(change.modified);
-                members(change.generated);
-            }
-        }
+        body.topology.resize(count());
+        for (auto &item : body.topology)
+            item = scalar<size_t>();
         if (stream.tellg() != std::streampos(limit))
             throw std::runtime_error("trailing capsule bytes");
-        retain_edges(body);
     }
 };
 } // namespace transfer

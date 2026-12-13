@@ -44,10 +44,11 @@ def symbolic(name, rust, legacy):
             'trace_sha256': {mode: canonical_hash(trace) for mode, trace in traces.items()}}
 
 
-def qualify(executable, out, commit):
+def qualify(executable, out, commit, *, expected_passed=51):
     reports = {a: json.loads((out / f'{a}.json').read_bytes()) for a in ('legacy', 'rust')}
-    require(reports['rust']['counts'] == {'passed': 51, 'failed': 0, 'unsupported': 16},
-            'Unexpected M5.1 coverage')
+    require(reports['rust']['counts'] == {'passed': expected_passed, 'failed': 0,
+                                          'unsupported': 67 - expected_passed},
+            'Unexpected contract coverage')
     observed = {}
     for adapter, report in reports.items():
         cases = report['contracts']['C05']['cases']

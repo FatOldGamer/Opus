@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Differential checks of all intermediate snapshots, plus independent prism oracles.
 use opus_features::{History, Steps, build, build_checked};
-use opus_kernel::{Edge, Finish, FullOcct, Kernel, Occt, Operation};
+use opus_kernel::{Finish, FullOcct, Kernel, Occt, Operation, RefId};
 use std::f64::consts::PI;
 
 fn stock() -> Steps {
@@ -226,7 +226,7 @@ fn nonlocal_changes_and_following_cuts_match_whole_body_booleans() {
             "fillet",
             Operation::Finish {
                 kind: Finish::Fillet,
-                edge: Edge::RearTop,
+                edge: RefId::from("rear_top"),
                 size: 2.,
             },
         ),
@@ -234,7 +234,7 @@ fn nonlocal_changes_and_following_cuts_match_whole_body_booleans() {
             "chamfer",
             Operation::Finish {
                 kind: Finish::Chamfer,
-                edge: Edge::FrontBottom,
+                edge: RefId::from("front_bottom"),
                 size: 1.,
             },
         ),
@@ -260,7 +260,7 @@ fn a_split_front_edge_never_rebinds_to_one_of_its_fragments() {
         "chamfer".into(),
         Operation::Finish {
             kind: Finish::Chamfer,
-            edge: Edge::FrontBottom,
+            edge: RefId::from("front_bottom"),
             size: 1.,
         },
     ));

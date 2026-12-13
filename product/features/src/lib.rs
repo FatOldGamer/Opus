@@ -4,7 +4,7 @@ use opus_core::{Dimension, Expression, evaluate, resolve};
 mod lane;
 pub mod parallel;
 pub use lane::History;
-use opus_kernel::{Body, Edge, Finish, Kernel, KernelIdentity, Operation};
+use opus_kernel::{Body, Finish, Kernel, KernelIdentity, Operation, RefId, finish_reference};
 use opus_sketch::Sketch;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,6 +14,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub type Steps = Vec<(String, Operation)>;
 pub struct Stage {
     pub body: Body,
+    selection: Option<RefId>,
     pub origin: (String, Vec<String>),
     identity: KernelIdentity,
     ports: std::sync::Arc<std::sync::OnceLock<Evidence>>,
@@ -38,9 +39,12 @@ impl Evidence {
             && self.origin == b.origin
             && self.names.len() == b.names.len()
             && self.names.iter().all(|(k, a)| {
-                b.names
-                    .get(k)
-                    .is_some_and(|p| a.indices == p.indices && a.history == p.history)
+                b.names.get(k).is_some_and(|p| {
+                    a.indices == p.indices
+                        && a.history == p.history
+                        && a.status == p.status
+                        && a.provenance == p.provenance
+                })
             })
     }
 }
@@ -170,7 +174,7 @@ fn operation(
             degrees: take(&mut ports, "angle_degrees")?,
         },
         "hole" | "pattern" => {
-            if !matches!(anchor, None | Some("face" | "top")) {
+            if !RefId::accepts_stock_plane(anchor) {
                 return Err("feature.unresolved_face".into());
             }
             let x = take(&mut ports, "x")?;
@@ -200,16 +204,12 @@ fn operation(
             }
         }
         "fillet" | "chamfer" => {
-            let (finish, name, default) = if kind == "fillet" {
-                (Finish::Fillet, "radius", "rear_top")
+            let (finish, name) = if kind == "fillet" {
+                (Finish::Fillet, "radius")
             } else {
-                (Finish::Chamfer, "distance", "front_bottom")
+                (Finish::Chamfer, "distance")
             };
-            let edge = match anchor.unwrap_or(default) {
-                "rear_top" => Edge::RearTop,
-                "front_bottom" | "edge" => Edge::FrontBottom,
-                _ => return Err("feature.unresolved_edge".into()),
-            };
+            let edge = finish_reference(finish == Finish::Chamfer, anchor);
             Operation::Finish {
                 edge,
                 kind: finish,
@@ -278,22 +278,48 @@ pub fn build_checked(
     History::run(steps, previous, kernel, checkpoint)
 }
 impl Stage {
-    fn compute(k: &impl Kernel, id: &str, op: &Operation, parent: Option<&Self>) -> Result<Self> {
+    fn compute(
+        k: &impl Kernel,
+        id: &str,
+        op: &Operation,
+        parent: Option<&Self>,
+        prior: Option<&Self>,
+    ) -> Result<Self> {
         let origin = match op {
             Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } => {
                 (id.to_owned(), entities.clone())
             }
             _ => parent.ok_or("feature.missing_parent")?.origin.clone(),
         };
+        let selected;
+        let mut selection = None;
+        let operation = if let Operation::Finish { edge, size, kind } = op {
+            let request = edge.with_previous(prior.and_then(|stage| stage.selection.as_ref()));
+            let target = parent.ok_or("feature.missing_parent")?.pin(&request)?;
+            selection = Some(target.clone());
+            selected = Operation::Finish {
+                edge: target,
+                size: *size,
+                kind: *kind,
+            };
+            &selected
+        } else {
+            op
+        };
+        let mut body = k.apply(parent.map(|s| &s.body), operation)?;
+        if parent.is_none() {
+            body.identify_source(id);
+        }
         Ok(Self {
-            body: k.apply(parent.map(|s| &s.body), op)?,
+            body,
+            selection,
             origin,
             identity: k.identity(),
             ports: Default::default(),
         })
     }
     fn same(&self, k: &impl Kernel, previous: &Stage) -> Result<bool> {
-        if k.distinct(self, previous) {
+        if self.selection != previous.selection || k.distinct(self, previous) {
             return Ok(false);
         }
         Ok(self.evidence(k)?.equivalent(previous.evidence(k)?))

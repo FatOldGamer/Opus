@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
-      - name: Bouw en kwalificeer M5.1
+      - name: Bouw en kwalificeer M5.2
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -73,7 +73,10 @@ jobs:
           cargo test --manifest-path product/Cargo.toml --workspace --release --locked
           '[4,9,true]' | ./product/target/release/examples/opus-worker-check.exe @checkArgs
           python -B bench/m51_branches.py --smoke @checkArgs
-          python -B bench/qualify_m51.py "$env:RUNNER_TEMP/m51"
+          python -B bench/qualify_m52.py "$env:RUNNER_TEMP/m52"
+          python -B bench/m52_boundary.py "$env:RUNNER_TEMP/boundary.json"
+          python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
+          python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
           python -B bench/serial_plate.py --geometry "$env:RUNNER_TEMP/geometry" @checkArgs
           $proof=Get-Content -Raw "$env:RUNNER_TEMP/geometry/geometry.json" | ConvertFrom-Json
           if ($proof.stages -ne 906 -or $proof.negative_control.rejected_at -ne 'Gat 075') {
@@ -82,9 +85,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m51-windows-${{ matrix.variant }}
+          name: m52-windows-${{ matrix.variant }}
           path: |
-            ${{ runner.temp }}/m51/
+            ${{ runner.temp }}/m52/
+            ${{ runner.temp }}/mutations.json
+            ${{ runner.temp }}/boundary.json
             ${{ runner.temp }}/geometry/
   asan:
     name: ASan op de OCCT-shim (${{ matrix.variant }})

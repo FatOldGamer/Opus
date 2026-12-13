@@ -308,6 +308,7 @@ impl Lane {
             Some(Value::Shape(v)) => {
                 let frozen = v.frozen.as_ref().ok_or("feature.unexported")?;
                 copy = Stage {
+                    selection: None,
                     body: Body::thaw(frozen).map_err(text)?,
                     identity: Occt.identity(),
                     origin: v.origin.clone(),
@@ -317,7 +318,11 @@ impl Lane {
             }
             _ => return Err("feature.wrong_input".into()),
         };
-        let stage = Stage::compute(&Occt, id, op, parent).map_err(text)?;
+        let prior_stage = match job.prior.first().map(AsRef::as_ref) {
+            Some(Value::Shape(v)) if v.owner == lane => Some(self.live(v)?),
+            _ => None,
+        };
+        let stage = Stage::compute(&Occt, id, op, parent, prior_stage).map_err(text)?;
         if let Some(prior) = job.prior.first()
             && let Value::Shape(v) = prior.as_ref()
             && v.owner == lane

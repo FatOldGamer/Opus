@@ -277,8 +277,8 @@ version = "0.1.0"
 dependencies = [
  "loom",
  "opus-occt-sys",
+ "opus-references",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -291,6 +291,9 @@ dependencies = [
 [[package]]
 name = "opus-references"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "opus-scheduler"

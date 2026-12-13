@@ -1,6 +1,6 @@
 use opus_core::publication::{Outcome, Workspace};
 use opus_features::{Steps, build_checked};
-use opus_kernel::{Edge, Finish, Kernel, Occt, Operation, with_cancel};
+use opus_kernel::{Finish, Kernel, Occt, Operation, RefId, Status, with_cancel};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -101,11 +101,7 @@ impl Case {
                     edge,
                     radius_parameter,
                 } => Operation::Finish {
-                    edge: match edge.as_str() {
-                        "rear_top" => Edge::RearTop,
-                        "front_bottom" => Edge::FrontBottom,
-                        _ => return Err("feature.edge".into()),
-                    },
+                    edge: RefId::from(edge.as_str()),
                     kind: Finish::Fillet,
                     size: number(radius_parameter)?,
                 },
@@ -145,15 +141,10 @@ impl Case {
         }
         let ports = body.ports()?;
         for name in &self.tracked_references {
-            let key = match name.as_str() {
-                "top_face" => "face",
-                "front_bottom_edge" => "front_bottom",
-                other => other,
-            };
-            match ports.get(key).map(|p| p.indices.len()) {
-                Some(1) => (),
-                Some(n) if n > 1 => return Err("ambiguous".into()),
-                _ => return Err("unresolved".into()),
+            match RefId::from(name.as_str()).resolve(&ports).status {
+                Status::Resolved => (),
+                Status::Ambiguous => return Err("ambiguous".into()),
+                Status::Missing | Status::ProvenanceChanged => return Err("unresolved".into()),
             }
         }
         checkpoint()?;

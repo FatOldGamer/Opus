@@ -8,6 +8,7 @@ use opus_occt_sys::part::{FrozenShape, Shape};
 pub struct FrozenBody {
     identity: KernelIdentity,
     geometry: FrozenShape,
+    references: super::Table,
 }
 
 impl Body {
@@ -16,6 +17,7 @@ impl Body {
         Ok(FrozenBody {
             identity: Occt.identity(),
             geometry: self.0.freeze()?,
+            references: self.1.clone(),
         })
     }
 
@@ -24,6 +26,9 @@ impl Body {
         if frozen.identity != Occt.identity() {
             return Err(KernelError::OperationFailed);
         }
-        Ok(Self(Shape::thaw(&frozen.geometry)?))
+        Ok(Self(
+            Shape::thaw(&frozen.geometry)?,
+            frozen.references.clone(),
+        ))
     }
 }
