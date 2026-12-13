@@ -111,6 +111,10 @@ jobs:
             & ./bench/check_shim.ps1 -Mode ASan -WorkerRuntime "$base/worker"
           } else {
             & ./bench/check_shim.ps1 -Mode ASan
+            # MSVC 14.52 requires LLVM >= 22 for analysis of its C++ headers.
+            $tools = "$env:RUNNER_TEMP/llvm-tools"
+            python -m pip install --target $tools clang-tidy==22.1.8 clang-format==22.1.8
+            $env:PATH="$tools/clang_format/data/bin;$tools/clang_tidy/data/bin;$env:PATH"
             & ./bench/check_shim.ps1 -Mode Tidy
           }
   dependencies:
@@ -121,6 +125,5 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: ./product/Cargo.toml
-          arguments: --all-features --locked
+          arguments: --all-features --locked --config ./product/deny.toml
           command: check
-          command-arguments: --config ./product/deny.toml
