@@ -1,0 +1,64 @@
+{
+  "points": {
+    "A": [
+      1,
+      -2
+    ],
+    "B": [
+      5,
+      1
+    ],
+    "P": [
+      3,
+      -0.5
+    ]
+  },
+  "lines": {
+    "L": [
+      "A",
+      "B"
+    ]
+  },
+  "circles": {},
+  "constraints": [
+    [
+      "pin-A",
+      "fix",
+      [
+        "A"
+      ],
+      [
+        1,
+        -2
+      ]
+    ],
+    [
+      "pin-B",
+      "fix",
+      [
+        "B"
+      ],
+      [
+        5,
+        1
+      ]
+    ],
+    [
+      "relation",
+      "point_on_line",
+      [
+        "P",
+        "L"
+      ],
+      null
+    ]
+  ],
+  "pointer": {
+    "point": "P",
+    "target_mm": [
+      6,
+      8
+    ],
+    "tolerance_mm": 1e-06
+  }
+}

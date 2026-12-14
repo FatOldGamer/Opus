@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "status": "inconsistent",
+    "publish": false
+  },
+  "absolute_tolerance": {},
+  "default": "exact",
+  "minimal_conflict": [
+    "pin-A",
+    "pin-B",
+    "pin-D",
+    "pin-E",
+    "relation"
+  ]
+}

@@ -8,7 +8,7 @@ using Member = std::array<size_t, 2>;
 std::vector<TopoDS_Shape> in_order(const ShapeIndex &index) {
     std::vector<TopoDS_Shape> members;
     members.reserve(index.Size());
-    for (int i = 1; i <= index.Size(); ++i)
+    for (size_t i = 1; i <= index.Size(); ++i)
         members.push_back(index(i));
     return members;
 }

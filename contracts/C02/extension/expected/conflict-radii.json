@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "status": "inconsistent",
+    "publish": false
+  },
+  "absolute_tolerance": {},
+  "default": "exact",
+  "minimal_conflict": [
+    "r1",
+    "r2",
+    "relation"
+  ]
+}

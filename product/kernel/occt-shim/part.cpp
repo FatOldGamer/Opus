@@ -88,13 +88,27 @@ void bytes(const void *src, size_t count, OpusBytes *out) {
 
 #include "topology.hxx"
 
-int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusShape **out) {
+static int sweep_in(const OpusPoint *p, size_t n, double amount, int revolve, const double *frame,
+                    OpusShape **out) {
     if (!out)
         return 1;
     *out = nullptr;
     if (!p || n < 3 || !(amount > 0) || !std::isfinite(amount) || (revolve && amount > 360))
         return 1;
     return guarded([&] {
+        gp_Pnt origin(0, 0, 0);
+        gp_Vec u(1, 0, 0), v(0, 1, 0);
+        if (frame) {
+            for (size_t j = 0; j < 9; ++j)
+                if (!std::isfinite(frame[j]))
+                    return 1;
+            origin.SetCoord(frame[0], frame[1], frame[2]);
+            u.SetCoord(frame[3], frame[4], frame[5]);
+            v.SetCoord(frame[6], frame[7], frame[8]);
+            if (std::abs(u.Magnitude() - 1) > 1e-10 || std::abs(v.Magnitude() - 1) > 1e-10 ||
+                std::abs(u.Dot(v)) > 1e-10)
+                return 1;
+        }
         std::vector<TopoDS_Vertex> vertices;
         double area = 0;
         for (size_t i = 0; i < n; ++i) {
@@ -102,7 +116,9 @@ int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusSha
                 return 1;
             const auto next = p[(i + 1) % n];
             area += (p[i].x - p[0].x) * (next.y - p[0].y) - (p[i].y - p[0].y) * (next.x - p[0].x);
-            vertices.push_back(BRepBuilderAPI_MakeVertex(gp_Pnt(p[i].x, p[i].y, 0)).Vertex());
+            const auto point =
+                frame ? origin.Translated(u * p[i].x + v * p[i].y) : gp_Pnt(p[i].x, p[i].y, 0);
+            vertices.push_back(BRepBuilderAPI_MakeVertex(point).Vertex());
         }
         if (!(area > 0))
             return 1;
@@ -119,13 +135,52 @@ int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusSha
                                      amount * std::numbers::pi / 180);
             sweep_data(*body, op, face, edges);
         } else {
-            BRepPrimAPI_MakePrism op(face, gp_Vec(0, 0, amount));
+            BRepPrimAPI_MakePrism op(face, frame ? u.Crossed(v) * amount : gp_Vec(0, 0, amount));
             sweep_data(*body, op, face, edges);
-            body->stock_height = amount;
-            body->support = std::make_shared<Support>(
-                Support{body->shape, {op.FirstShape(), op.LastShape()}, {p, p + n}});
+            // The local cutting fast path requires stock in the original XY frame.
+            if (!frame) {
+                body->stock_height = amount;
+                body->support = std::make_shared<Support>(
+                    Support{body->shape, {op.FirstShape(), op.LastShape()}, {p, p + n}});
+            }
         }
         *out = body.release();
+        return 0;
+    });
+}
+
+int opus_sweep(const OpusPoint *p, size_t n, double amount, int revolve, OpusShape **out) {
+    return sweep_in(p, n, amount, revolve, nullptr, out);
+}
+
+int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9],
+               OpusShape **out) {
+    if (!frame)
+        return 1;
+    return sweep_in(p, n, height, 0, frame, out);
+}
+
+int opus_plane(const OpusShape *body, size_t index, size_t orientation, double out[6]) {
+    if (!body || !index || index > body->members.size() || orientation > TopAbs_REVERSED || !out)
+        return 1;
+    return guarded([&] {
+        const auto &s = body->members[index - 1];
+        if (s.ShapeType() != TopAbs_FACE)
+            return 1;
+        const BRepAdaptor_Surface surface(TopoDS::Face(s));
+        if (surface.GetType() != GeomAbs_Plane)
+            return 1;
+        const auto plane = surface.Plane();
+        const auto p = plane.Location();
+        auto n = plane.XAxis().Direction().Crossed(plane.YAxis().Direction());
+        // FirstShape can carry the input wire's orientation. Only the occurrence
+        // in the result solid supplies the outward side of a cap.
+        if (s.Orientation() != TopAbs_FORWARD && s.Orientation() != TopAbs_REVERSED)
+            return 1;
+        if (s.Orientation() == TopAbs_REVERSED)
+            n.Reverse();
+        p.Coord(out[0], out[1], out[2]);
+        n.Coord(out[3], out[4], out[5]);
         return 0;
     });
 }
@@ -297,7 +352,7 @@ int opus_properties(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinder
         *out = {volume.Mass(), size_t(faces.Size()), size_t(edges.Size()), size_t(solids.Size()),
                 0};
         std::vector<std::array<double, 3>> holes;
-        for (int i = 1; i <= faces.Size(); ++i) {
+        for (size_t i = 1; i <= faces.Size(); ++i) {
             auto face = TopoDS::Face(faces(i));
             BRepAdaptor_Surface s(face);
             if (s.GetType() != GeomAbs_Cylinder || face.Orientation() != TopAbs_REVERSED)

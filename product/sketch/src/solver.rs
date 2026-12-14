@@ -1,10 +1,12 @@
 //! An island owns its equations and last accepted solution. A dimension edit invalidates
 //! only its reader. Candidate solutions become visible together once every island succeeds.
-use crate::equations::{Layout, compile};
+use crate::constraints::{Bound, Layout};
 use crate::numeric;
+use opus_graph::{Graph, Mode, Port, Rule};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 #[derive(Debug, Clone)]
 pub struct Failure {
@@ -28,6 +30,8 @@ impl std::fmt::Display for Failure {
     }
 }
 impl std::error::Error for Failure {}
+/// Compatibility tuple at the document boundary. Islands bind these to typed
+/// constraints once, after joining related entities and resolving expressions.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Relation(
     pub Option<String>,
@@ -35,6 +39,14 @@ pub struct Relation(
     pub Vec<String>,
     #[serde(default)] pub Value,
 );
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct CircularArc {
+    pub center: String,
+    pub start: String,
+    pub end: String,
+    #[serde(default)]
+    pub clockwise: bool,
+}
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Geometry {
     pub points: BTreeMap<String, [f64; 2]>,
@@ -42,26 +54,31 @@ pub struct Geometry {
     pub lines: BTreeMap<String, [String; 2]>,
     #[serde(default)]
     pub circles: BTreeMap<String, (String, f64)>,
+    #[serde(default)]
+    pub arcs: BTreeMap<String, CircularArc>,
     pub constraints: Vec<Relation>,
 }
 struct Island {
-    geometry: Geometry,
+    constraints: Vec<Bound>,
     layout: Layout,
-    dirty: bool,
-    accepted: Option<Solution>,
+    version: u64,
+    accepted: Option<Arc<Solution>>,
 }
+#[derive(PartialEq)]
 struct Solution {
     answer: numeric::Answer,
     rows: usize,
 }
 impl Island {
-    fn new(geometry: Geometry) -> Self {
-        Self {
-            layout: Layout::new(&geometry),
-            geometry,
-            dirty: true,
+    fn new(geometry: Geometry) -> Result<Self, Failure> {
+        let layout = Layout::new(&geometry)?;
+        let constraints = Bound::bind(&geometry, &layout)?;
+        Ok(Self {
+            layout,
+            constraints,
+            version: 0,
             accepted: None,
-        }
+        })
     }
 
     fn candidate(&self, cursor: Option<(usize, [f64; 2])>) -> Result<Solution, Failure> {
@@ -69,16 +86,9 @@ impl Island {
             .accepted
             .as_ref()
             .map_or(self.layout.initial.as_slice(), |s| &s.answer.values);
-        let rows = compile(&self.geometry, &self.layout, seed)?;
+        let rows = self.layout.compile(&self.constraints, seed);
         let answer = numeric::solve(&rows, seed, cursor)?;
-        if self
-            .layout
-            .circles
-            .values()
-            .any(|&r| answer.values[r] <= 0.)
-        {
-            return Err(Failure::plain("invalid_radius"));
-        }
+        self.layout.validate(&self.constraints, &answer.values)?;
         Ok(Solution {
             answer,
             rows: rows.len(),
@@ -101,7 +111,7 @@ impl Island {
 pub(crate) fn solve_profile_island(
     geometry: Geometry,
 ) -> Result<BTreeMap<String, [f64; 2]>, Failure> {
-    let node = Island::new(geometry);
+    let node = Island::new(geometry)?;
     let solution = node.candidate(None)?;
     Ok(node.positions(&solution).collect())
 }
@@ -121,7 +131,18 @@ struct Partition {
     dimensions: BTreeMap<String, (usize, usize)>,
     ports: Vec<(usize, usize)>,
 }
+#[derive(Ord, PartialOrd, Eq, PartialEq, Clone)]
+struct Solved;
+impl Port<Solution> for Solved {
+    fn accepts(&self, value: &Solution) -> bool {
+        value.answer.residual.is_finite()
+            && value.answer.rank <= value.rows
+            && value.answer.values.iter().all(|v| v.is_finite())
+    }
+}
+type Accepted = opus_graph::Snapshot<(usize, u64), Solved, Solution>;
 pub struct Session {
+    graph: Option<Accepted>,
     islands: Vec<Island>,
     points: BTreeMap<String, usize>,
     dimensions: BTreeMap<String, (usize, usize)>,
@@ -133,9 +154,38 @@ fn root(parent: &[usize], mut i: usize) -> usize {
     }
     i
 }
+fn join(parent: &mut [usize], head: usize, tail: &[usize]) {
+    for &i in tail {
+        let a = root(parent, head);
+        let b = root(parent, i);
+        parent[a.max(b)] = a.min(b);
+    }
+}
 
 impl Partition {
-    fn new(g: Geometry) -> Result<Self, Failure> {
+    fn new(mut g: Geometry) -> Result<Self, Failure> {
+        // Arc endpoint rows carry the arc ID. Allocate missing diagnostic IDs
+        // before splitting so no two logical constraints collapse in minimization.
+        let mut reserved: BTreeSet<_> = g.arcs.keys().cloned().collect();
+        for id in g.constraints.iter().filter_map(|r| r.0.as_ref()) {
+            if !reserved.insert(id.clone()) {
+                return Err(Failure::at("duplicate_constraint", id));
+            }
+        }
+        for (n, rel) in g.constraints.iter_mut().enumerate() {
+            if rel.0.is_none() {
+                let mut id = format!("#{n}");
+                while !reserved.insert(id.clone()) {
+                    id.insert(0, '#');
+                }
+                rel.0 = Some(id);
+            }
+        }
+        for (id, xy) in &g.points {
+            if !xy.iter().all(|v| v.is_finite()) {
+                return Err(Failure::at("invalid", id));
+            }
+        }
         let index: BTreeMap<_, _> = g
             .points
             .keys()
@@ -169,6 +219,21 @@ impl Partition {
                 return Err(Failure::at("duplicate_id", id));
             }
         }
+        for (id, arc) in &g.arcs {
+            let center = lookup(&arc.center)?;
+            let ends = [lookup(&arc.start)?, lookup(&arc.end)?];
+            // Even an otherwise unconstrained arc has two endpoint equations.
+            join(&mut parent, center, &ends);
+            if entities
+                .insert(id.clone(), vec![center, ends[0], ends[1]])
+                .is_some()
+            {
+                return Err(Failure::at("duplicate_id", id));
+            }
+        }
+        if entities.keys().any(|id| id.trim().is_empty()) {
+            return Err(Failure::plain("empty_id"));
+        }
         let mut owners = vec![];
         for rel in &g.constraints {
             let mut vars = vec![];
@@ -182,11 +247,7 @@ impl Partition {
             let (&head, tail) = vars
                 .split_first()
                 .ok_or_else(|| Failure::plain("empty_relation"))?;
-            for &i in tail {
-                let a = root(&parent, head);
-                let b = root(&parent, i);
-                parent[a.max(b)] = a.min(b);
-            }
+            join(&mut parent, head, tail);
             owners.push(head);
         }
         let mut groups: BTreeMap<usize, Geometry> = BTreeMap::new();
@@ -210,6 +271,13 @@ impl Partition {
                 .circles
                 .insert(k, (c, r));
         }
+        for (id, arc) in g.arcs {
+            groups
+                .get_mut(&component(&arc.center))
+                .unwrap()
+                .arcs
+                .insert(id, arc);
+        }
         let group_indices: BTreeMap<_, _> =
             groups.keys().enumerate().map(|(i, k)| (*k, i)).collect();
         let mut ports = vec![];
@@ -222,15 +290,14 @@ impl Partition {
         let components: Vec<_> = groups.into_values().collect();
         let mut points = BTreeMap::new();
         let mut dimensions = BTreeMap::new();
-        let mut ids = BTreeSet::new();
         for (i, geometry) in components.iter().enumerate() {
             for k in geometry.points.keys() {
                 points.insert(k.clone(), i);
             }
             for (j, rel) in geometry.constraints.iter().enumerate() {
                 if let Some(id) = &rel.0 {
-                    if !ids.insert(id.clone()) {
-                        return Err(Failure::at("duplicate_constraint", id));
+                    if id.trim().is_empty() {
+                        return Err(Failure::plain("empty_id"));
                     }
                     dimensions.insert(id.clone(), (i, j));
                 }
@@ -253,7 +320,12 @@ impl Session {
     pub fn new(g: Geometry) -> Result<Self, Failure> {
         let partition = Partition::new(g)?;
         Ok(Self {
-            islands: partition.components.into_iter().map(Island::new).collect(),
+            graph: None,
+            islands: partition
+                .components
+                .into_iter()
+                .map(Island::new)
+                .collect::<Result<_, _>>()?,
             points: partition.points,
             dimensions: partition.dimensions,
             ports: partition.ports,
@@ -264,28 +336,37 @@ impl Session {
             .dimensions
             .get(id)
             .ok_or_else(|| Failure::at("unknown_constraint", id))?;
-        self.set_port(i, j, value);
+        let bound = self.islands[i].constraints[j].edited(&value)?;
+        self.set_port(i, j, bound);
         Ok(())
     }
-    pub(crate) fn set_targets(&mut self, values: Vec<Value>) {
+    pub(crate) fn set_targets(&mut self, values: Vec<Value>) -> Result<(), Failure> {
         assert_eq!(values.len(), self.ports.len());
-        for (slot, value) in values.into_iter().enumerate() {
-            let (i, j) = self.ports[slot];
-            self.set_port(i, j, value);
+        // Validate the entire incoming revision before replacing any target.
+        let bound = self
+            .ports
+            .iter()
+            .zip(values)
+            .map(|(&(i, j), v)| self.islands[i].constraints[j].edited(&v).map(|c| (i, j, c)))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (i, j, c) in bound {
+            self.set_port(i, j, c);
         }
+        Ok(())
     }
-    fn set_port(&mut self, i: usize, j: usize, value: Value) {
+    fn set_port(&mut self, i: usize, j: usize, value: Bound) {
         let node = &mut self.islands[i];
-        let port = &mut node.geometry.constraints[j].3;
-        if *port != value {
-            *port = value;
-            node.dirty = true
+        if node.constraints[j].replace(value) {
+            node.version += 1;
         }
     }
     pub fn solve(&mut self) -> Result<Snapshot, Failure> {
         self.update(None)
     }
     pub fn drag(&mut self, id: &str, target: [f64; 2]) -> Result<Snapshot, Failure> {
+        if !target.iter().all(|v| v.is_finite()) {
+            return Err(Failure::at("invalid", id));
+        }
         let &i = self
             .points
             .get(id)
@@ -296,23 +377,59 @@ impl Session {
         self.update(Some((i, self.islands[i].layout.points[id], target)))
     }
     fn update(&mut self, drag: Option<(usize, usize, [f64; 2])>) -> Result<Snapshot, Failure> {
-        let mut candidates = vec![];
+        // The partition is immutable for a session. Dimension writes advance only
+        // their reader's version. Drag advances it only after the entire wave succeeds.
+        let id = |i: usize| format!("island/{i}");
+        let cursor = |i| {
+            drag.filter(|(which, _, _)| *which == i)
+                .map(|(_, j, xy)| (j, xy))
+        };
+        let rules = self
+            .islands
+            .iter()
+            .enumerate()
+            .map(|(i, node)| Rule {
+                id: id(i),
+                reads: vec![],
+                outputs: vec![Solved],
+                key: (i, node.version + u64::from(cursor(i).is_some())),
+            })
+            .collect();
+        let graph = Graph::new(rules).map_err(|_| Failure::plain("invalid_graph"))?;
         let mut executed = vec![];
-        for (i, node) in self.islands.iter().enumerate() {
-            let cursor = drag
-                .filter(|(which, _, _)| *which == i)
-                .map(|(_, j, xy)| (j, xy));
-            if !node.dirty && cursor.is_none() {
-                continue;
-            }
-            let solution = node.candidate(cursor)?;
-            executed.push(node.layout.points.keys().cloned().collect());
-            candidates.push((i, solution));
+        let mut failure = None;
+        // A standalone session runs within its caller's slot. The parallel part
+        // evaluator dispatches the same island primitive on the shared worker pool.
+        let next = graph
+            .run(
+                Mode::Fine,
+                self.graph.as_ref(),
+                || Ok(()),
+                |jobs| {
+                    jobs.iter()
+                        .map(|job| {
+                            let i = job.rule.key.0;
+                            let node = &self.islands[i];
+                            let value = node.candidate(cursor(i)).map_err(|err| {
+                                failure = Some(err);
+                                String::from("sketch.failed")
+                            })?;
+                            executed.push(node.layout.points.keys().cloned().collect());
+                            Ok(vec![Arc::new(value)])
+                        })
+                        .collect()
+                },
+            )
+            .map_err(|_| failure.unwrap_or_else(|| Failure::plain("invalid_solution")))?;
+        for (i, node) in self.islands.iter_mut().enumerate() {
+            node.accepted = Some(
+                next.get(&id(i), &Solved)
+                    .expect("complete graph snapshot")
+                    .clone(),
+            );
+            node.version += u64::from(cursor(i).is_some());
         }
-        for (i, s) in candidates {
-            self.islands[i].accepted = Some(s);
-            self.islands[i].dirty = false
-        }
+        self.graph = Some(next);
         let mut snapshot = Snapshot {
             positions_mm: BTreeMap::new(),
             radii_mm: BTreeMap::new(),
@@ -330,7 +447,7 @@ impl Session {
             snapshot.redundant_rows += s.rows - a.rank;
             snapshot.max_residual = snapshot.max_residual.max(a.residual);
             snapshot.positions_mm.extend(node.positions(s));
-            for (k, &i) in &node.layout.circles {
+            for (k, i) in node.layout.radii() {
                 snapshot.radii_mm.insert(k.clone(), a.values[i]);
             }
         }
@@ -343,6 +460,27 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn anonymous_diagnoses_do_not_alias_named_constraints_or_arcs() {
+        let g = serde_json::from_value(json!({"points":{"A":[0,0]},"constraints":[
+        [null,"position_x",["A"],0],["#0","position_x",["A"],1]]}))
+        .unwrap();
+        let Err(f) = Session::new(g).unwrap().solve() else {
+            panic!("conflict")
+        };
+        assert_eq!(f.ids, ["##0", "#0"]);
+        let g = serde_json::from_value(json!({"points":{"A":[0,0],"B":[1,0],"C":[0,1]},
+            "arcs":{"r":{"center":"A","start":"B","end":"C"}},
+            "constraints":[["r","position_x",["A"],0]]}))
+        .unwrap();
+        assert!(matches!(
+            Session::new(g),
+            Err(Failure {
+                code: "duplicate_constraint",
+                ..
+            })
+        ));
+    }
     #[test]
     fn failing_second_island_keeps_both_accepted_solutions() {
         let geometry = serde_json::from_value(json!({

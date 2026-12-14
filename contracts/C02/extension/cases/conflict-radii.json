@@ -1,0 +1,58 @@
+{
+  "points": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      1,
+      1
+    ]
+  },
+  "lines": {},
+  "circles": {
+    "C": [
+      "A",
+      2
+    ],
+    "D": [
+      "B",
+      3
+    ]
+  },
+  "constraints": [
+    [
+      "r1",
+      "radius",
+      [
+        "C"
+      ],
+      2
+    ],
+    [
+      "r2",
+      "radius",
+      [
+        "D"
+      ],
+      3
+    ],
+    [
+      "relation",
+      "equal",
+      [
+        "C",
+        "D"
+      ],
+      null
+    ],
+    [
+      "set-Ay",
+      "position_y",
+      [
+        "A"
+      ],
+      1
+    ]
+  ]
+}

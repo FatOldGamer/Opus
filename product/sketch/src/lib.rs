@@ -1,13 +1,16 @@
 #![forbid(unsafe_code)]
 //! Parametric sketch solving for edited sketches and feature profiles.
+mod constraints;
 mod equations;
 mod numeric;
 pub mod solver;
+#[cfg(test)]
+mod typed_tests;
 use opus_core::{Dimension, Expression, Quantity, resolve};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use solver::{Geometry, Relation, Session};
-use std::collections::BTreeMap;
+use solver::{CircularArc, Geometry, Relation, Session};
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::sync::Arc;
 
@@ -30,18 +33,27 @@ struct Circle {
     radius: f64,
 }
 #[derive(Deserialize)]
-struct Constraint {
+struct ArcInput {
+    id: String,
+    #[serde(flatten)]
+    shape: CircularArc,
+}
+#[derive(Deserialize)]
+struct ConstraintInput {
     id: Option<String>,
     kind: String,
     refs: Vec<String>,
+    #[serde(default)]
     value: Value,
 }
 #[derive(Deserialize)]
 pub struct Sketch {
     points: Vec<Point>,
     lines: Vec<Line>,
-    constraints: Vec<Constraint>,
+    constraints: Vec<ConstraintInput>,
     circles: Vec<Circle>,
+    #[serde(default)]
+    arcs: Vec<ArcInput>,
     #[serde(skip)]
     session: std::sync::Mutex<Option<Session>>,
 }
@@ -141,6 +153,15 @@ impl Sketch {
                 return Err("sketch.duplicate_id".into());
             }
         }
+        for arc in &self.arcs {
+            if geometry
+                .arcs
+                .insert(arc.id.clone(), arc.shape.clone())
+                .is_some()
+            {
+                return Err("sketch.duplicate_id".into());
+            }
+        }
         for (c, target) in self.constraints.iter().zip(targets) {
             geometry.constraints.push(Relation(
                 c.id.clone(),
@@ -157,13 +178,19 @@ impl Sketch {
         values: &BTreeMap<String, Quantity>,
         session: &mut Option<Session>,
     ) -> Result<Vec<[f64; 2]>, Box<dyn Error>> {
+        if order.iter().any(|id| id.trim().is_empty()) {
+            return Err("sketch.empty_id".into());
+        }
+        if order.iter().collect::<BTreeSet<_>>().len() != order.len() {
+            return Err("sketch.duplicate_id".into());
+        }
         let mut targets = Vec::with_capacity(self.constraints.len());
         for c in &self.constraints {
             targets.push(target(&c.kind, &c.value, values)?);
         }
         let solver = match session {
             Some(s) => {
-                s.set_targets(targets);
+                s.set_targets(targets)?;
                 s
             }
             None => session.insert(Session::new(self.geometry(targets)?)?),

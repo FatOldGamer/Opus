@@ -5,5 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+default = ["dispatch"]
+dispatch = ["dep:opus-scheduler"]
+
 [dependencies]
-opus-scheduler = { path = "../../scheduler" }
+opus-scheduler = { path = "../../scheduler", optional = true }

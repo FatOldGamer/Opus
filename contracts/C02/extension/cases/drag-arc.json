@@ -1,0 +1,82 @@
+{
+  "points": {
+    "O": [
+      0,
+      0
+    ],
+    "A": [
+      5,
+      0
+    ],
+    "B": [
+      0,
+      5
+    ],
+    "P": [
+      4,
+      3
+    ]
+  },
+  "lines": {},
+  "circles": {},
+  "constraints": [
+    [
+      "pin-O",
+      "fix",
+      [
+        "O"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      "pin-A",
+      "fix",
+      [
+        "A"
+      ],
+      [
+        5,
+        0
+      ]
+    ],
+    [
+      "pin-B",
+      "fix",
+      [
+        "B"
+      ],
+      [
+        0,
+        5
+      ]
+    ],
+    [
+      "relation",
+      "point_on_arc",
+      [
+        "P",
+        "K"
+      ],
+      null
+    ]
+  ],
+  "arcs": {
+    "K": {
+      "center": "O",
+      "start": "A",
+      "end": "B",
+      "clockwise": false
+    }
+  },
+  "pointer": {
+    "point": "P",
+    "target_mm": [
+      9,
+      12
+    ],
+    "tolerance_mm": 1e-06
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "source": "08 §4 M5.3, 11 §4, ADR-008. Frozen before the new solver is timed.",
+  "seed": 1729,
+  "resamples": 5000,
+  "blocks": 30,
+  "sizes": [100, 500, 2000],
+  "shapes": ["chain", "spokes"],
+  "chain": "One connected island with x and y differences of 2 and 1 mm. Translate by dragging the last point, all points must follow. Rank 2n-2.",
+  "spokes": "One nonlinear island. Fixed origin, each other point at a prescribed length from it. Project the last point onto its circle by dragging to a 3:4 direction, other points stay on the original rays. Rank n+1.",
+  "protocol": "30 paired fresh processes A1 and A2 per block, alternating order. One untimed warmup per shape and size in each process. Same shuffled order within a pair. No filtering. One initially displaced solve and one subsequent warm drag per cell. Include snapshot assembly. Exclude fixture generation, Session::new, checking and serialization. Report medians and p95 of A1, paired A2/A1 and 95% block bootstrap.",
+  "acceptance": "For each fixture the nearest-rank p95 of A1 wall-clock milliseconds for Session::drag at 500 points must be <=16. Report the interval as uncertainty. No latency limit on solve, 100 or 2000 points. One executed island, all coordinates, residual and rank checked per sample. No rounding before comparison.",
+  "limit_ms": 16.0,
+  "tolerance_mm": 1e-6,
+  "contracts": "All 24 existing C02 cases, new independent exact oracle fixtures, stable profile IDs, reference status and plane tests. Report conflict recall, no minimum. Do not edit the existing 67 cases.",
+  "oracle": "z3-solver==4.15.4.0, tests only. MIT checked at https://github.com/Z3Prover/z3/blob/z3-4.15.4/LICENSE.txt before use. Preserve copyright and permission notice on redistribution. No binary redistributed."
+}

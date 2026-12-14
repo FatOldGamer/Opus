@@ -1,0 +1,26 @@
+{
+  "fields": {
+    "positions_mm": {
+      "O": [
+        1,
+        -2
+      ],
+      "P": [
+        4,
+        2
+      ]
+    },
+    "radii_mm": {
+      "C": 5
+    },
+    "rank": 5,
+    "dof": 0,
+    "publish": true,
+    "status": "satisfied"
+  },
+  "absolute_tolerance": {
+    "positions_mm": 1e-06,
+    "radii_mm": 1e-06
+  },
+  "default": "exact"
+}

@@ -13,6 +13,10 @@ typedef struct {
     int valid;
 } OpusMeasure;
 int opus_sweep(const OpusPoint *points, size_t count, double amount, int revolve, OpusShape **out);
+/* [origin, local unit X, local unit Y] in world coordinates. */
+int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9], OpusShape **out);
+/* [point, outward normal] for one planar face. */
+int opus_plane(const OpusShape *body, size_t index, size_t orientation, double out[6]);
 int opus_holes(const OpusShape *body, const OpusPoint *centers, size_t count, double diameter,
                double depth, int through, OpusShape **out);
 int opus_cut(const OpusShape *body, const OpusPoint *centers, size_t count, double diameter,

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! A node declares every input and output. Only complete levels become visible
 //! to their successors. Failed evaluations never mutate the accepted snapshot.
+#[cfg(feature = "dispatch")]
 use opus_scheduler::Pool;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -204,6 +205,7 @@ impl<K: PartialEq + Send + Sync + 'static, P: Ord + Clone + Send + Sync + 'stati
 
 /// One closure per active lane. Jobs are distributed deterministically and
 /// joined before returning. Reply order never depends on completion order.
+#[cfg(feature = "dispatch")]
 pub fn dispatch<
     S: Default + 'static,
     K: Send + Sync + 'static,
@@ -218,6 +220,7 @@ pub fn dispatch<
     dispatch_on(pool, jobs, move |i, _| i % width, compute)
 }
 
+#[cfg(feature = "dispatch")]
 pub fn dispatch_on<
     S: Default + 'static,
     K: Send + Sync + 'static,

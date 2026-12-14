@@ -46,6 +46,15 @@ void test_geometry() {
     constexpr OpusPoint holes[] = {{10, 8}, {28, 8}};
     Shape plate, first, full, local;
     check(opus_sweep(corners, 4, 10, 0, &plate.value) == 0, "extrude");
+    double plane[6]{};
+    Shape tilted;
+    constexpr double frame[9]{1, 2, 3, 1, 0, 0, 0, 0.8, 0.6};
+    constexpr double bad[9]{};
+    check(opus_prism(corners, 4, 10, bad, &tilted.value) == 1 && !tilted.value &&
+              opus_prism(corners, 4, 10, frame, &tilted.value) == 0 && tilted.value &&
+              opus_plane(tilted.value, 0, 0, plane) == 1 &&
+              opus_plane(tilted.value, 1, 0, plane) == 1,
+          "plane arguments");
     double witness[5]{};
     Shape invalid;
     check(opus_witness(plate.value, 0, 0, witness) == 1 &&

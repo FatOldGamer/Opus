@@ -3,6 +3,7 @@
 use opus_core::{Dimension, Expression, evaluate, resolve};
 mod lane;
 pub mod parallel;
+pub mod placement;
 pub use lane::History;
 use opus_kernel::{Body, Finish, Kernel, KernelIdentity, Operation, RefId, finish_reference};
 use opus_sketch::Sketch;

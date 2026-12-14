@@ -1,0 +1,55 @@
+{
+  "points": {
+    "A": [
+      1,
+      2
+    ],
+    "B": [
+      4,
+      2
+    ],
+    "C": [
+      6,
+      2
+    ]
+  },
+  "lines": {},
+  "circles": {},
+  "constraints": [
+    [
+      "ab",
+      "distance_x",
+      [
+        "A",
+        "B"
+      ],
+      3
+    ],
+    [
+      "bc",
+      "distance_x",
+      [
+        "B",
+        "C"
+      ],
+      2
+    ],
+    [
+      "ca",
+      "distance_x",
+      [
+        "C",
+        "A"
+      ],
+      -4
+    ],
+    [
+      "set-Ay",
+      "position_y",
+      [
+        "A"
+      ],
+      2
+    ]
+  ]
+}

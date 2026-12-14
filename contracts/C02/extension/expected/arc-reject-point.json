@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "status": "outside_arc",
+    "diagnostic_ids": [
+      "relation"
+    ],
+    "publish": false
+  },
+  "absolute_tolerance": {},
+  "default": "exact"
+}

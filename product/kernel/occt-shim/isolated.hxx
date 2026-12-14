@@ -233,7 +233,8 @@ std::unique_ptr<OpusShape> isolated_cut(const OpusShape &base,
         auto &b = fresh.faces[i];
         if (a.IsEqual(b))
             continue;
-        if (a.Orientation() != b.Orientation() || a.NbChildren() != prior.faces.size() - fixed + 1)
+        if (a.Orientation() != b.Orientation() ||
+            size_t(a.NbChildren()) != prior.faces.size() - fixed + 1)
             return {};
         auto &pair = history.pairs[b.IsSame(history.pairs[0].trimmed) ? 0 : 1];
         if (!b.IsSame(pair.trimmed) || !pair.parent.IsNull())

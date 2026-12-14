@@ -1,0 +1,57 @@
+{
+  "points": {
+    "O": [
+      1,
+      -2
+    ],
+    "P": [
+      4,
+      -5
+    ]
+  },
+  "lines": {},
+  "circles": {
+    "C": [
+      "O",
+      5
+    ]
+  },
+  "constraints": [
+    [
+      "pin-O",
+      "fix",
+      [
+        "O"
+      ],
+      [
+        1,
+        -2
+      ]
+    ],
+    [
+      "r",
+      "radius",
+      [
+        "C"
+      ],
+      5
+    ],
+    [
+      "set-Px",
+      "position_x",
+      [
+        "P"
+      ],
+      4
+    ],
+    [
+      "relation",
+      "point_on_circle",
+      [
+        "P",
+        "C"
+      ],
+      null
+    ]
+  ]
+}

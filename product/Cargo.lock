@@ -307,6 +307,7 @@ name = "opus-sketch"
 version = "0.1.0"
 dependencies = [
  "opus-core",
+ "opus-graph",
  "serde",
  "serde_json",
 ]

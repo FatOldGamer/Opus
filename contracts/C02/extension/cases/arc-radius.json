@@ -1,0 +1,63 @@
+{
+  "points": {
+    "O": [
+      0,
+      0
+    ],
+    "A": [
+      6,
+      0
+    ],
+    "B": [
+      0,
+      4
+    ]
+  },
+  "lines": {},
+  "circles": {},
+  "constraints": [
+    [
+      "pin-O",
+      "fix",
+      [
+        "O"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      "set-Ay",
+      "position_y",
+      [
+        "A"
+      ],
+      0
+    ],
+    [
+      "set-Bx",
+      "position_x",
+      [
+        "B"
+      ],
+      0
+    ],
+    [
+      "r",
+      "radius",
+      [
+        "K"
+      ],
+      5
+    ]
+  ],
+  "arcs": {
+    "K": {
+      "center": "O",
+      "start": "A",
+      "end": "B",
+      "clockwise": false
+    }
+  }
+}

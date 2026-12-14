@@ -223,6 +223,20 @@ impl Table {
         id.pin(&self.0)
     }
 
+    /// Persisted sketch supports must carry a pinned source, never just a current name.
+    pub fn face(&self, id: &RefId) -> Result<Member, Status> {
+        let (status, p) = id.lookup(&self.0);
+        match (status, p) {
+            (Status::Resolved, Some(p))
+                if !p.provenance[0].role.is_edge() && id.expected.is_some() =>
+            {
+                Ok(p.indices[0])
+            }
+            (Status::Resolved, _) => Err(Status::Missing),
+            _ => Err(status),
+        }
+    }
+
     pub fn edge(&self, id: &RefId) -> Result<Member, Status> {
         let (status, p) = id.lookup(&self.0);
         match (status, p) {

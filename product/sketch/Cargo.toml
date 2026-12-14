@@ -9,3 +9,4 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 opus-core = {path="../core"}
+opus-graph = {path="../core/graph", default-features=false}

@@ -1,0 +1,65 @@
+{
+  "points": {
+    "A": [
+      1,
+      2
+    ],
+    "B": [
+      4,
+      2
+    ],
+    "C": [
+      6,
+      2
+    ]
+  },
+  "lines": {},
+  "circles": {},
+  "constraints": [
+    [
+      "pin-A",
+      "fix",
+      [
+        "A"
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "join",
+      "coincident",
+      [
+        "A",
+        "B"
+      ],
+      null
+    ],
+    [
+      "offset",
+      "distance_y",
+      [
+        "B",
+        "C"
+      ],
+      2
+    ],
+    [
+      "set-Cy",
+      "position_y",
+      [
+        "C"
+      ],
+      7
+    ],
+    [
+      "set-Cx",
+      "position_x",
+      [
+        "C"
+      ],
+      6
+    ]
+  ]
+}

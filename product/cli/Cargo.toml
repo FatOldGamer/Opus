@@ -42,3 +42,7 @@ path="../../bench/m51_branches.rs"
 [[example]]
 name="opus-mutations"
 path="../../bench/m52_mutations.rs"
+
+[[example]]
+name="opus-sketch-probe"
+path="../../bench/m53_sketch.rs"

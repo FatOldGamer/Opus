@@ -92,6 +92,12 @@ impl Body {
     pub fn identify_source(&mut self, id: &str) {
         self.1.set_source(id);
     }
+    /// Resolve provenance and cardinality before asking the kernel for plane data.
+    pub fn plane(&self, id: &RefId) -> Result<[[f64; 3]; 2], KernelError> {
+        let member = self.1.face(id).map_err(KernelError::Reference)?;
+        let _slot = budget::caller()?;
+        Ok(self.0.plane(member)?)
+    }
     pub fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
         self.1.pin(id).map_err(KernelError::Reference)
     }
@@ -217,6 +223,23 @@ impl std::error::Error for KernelError {}
 pub struct Occt;
 
 impl Occt {
+    pub fn prism(
+        profile: &[[f64; 2]],
+        entities: &[String],
+        height: f64,
+        frame: &[f64; 9],
+    ) -> Result<Body, KernelError> {
+        if entities.is_empty() {
+            return Err(KernelError::InvalidDimensions);
+        }
+        let _slot = budget::caller()?;
+        Body::sweep(
+            opus_occt_sys::part::Shape::prism(profile, height, frame)?,
+            Primitive::Extrude,
+            entities,
+            profile,
+        )
+    }
     /// Process-wide switch. Unset or 1 enables the guarded single-hole path.
     /// Unknown settings fall back to the full Boolean, as does 0.
     pub fn local_cut_enabled() -> bool {

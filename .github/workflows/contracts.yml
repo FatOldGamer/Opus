@@ -53,7 +53,8 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
-      - name: Bouw en kwalificeer M5.2
+      - run: python -m pip install --only-binary=:all: --no-deps z3-solver==4.15.4.0
+      - name: Bouw en kwalificeer M5.3
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -74,6 +75,8 @@ jobs:
           '[4,9,true]' | ./product/target/release/examples/opus-worker-check.exe @checkArgs
           python -B bench/m51_branches.py --smoke @checkArgs
           python -B bench/qualify_m52.py "$env:RUNNER_TEMP/m52"
+          python -B bench/m53_oracle.py "$env:RUNNER_TEMP/c02-extra.json" @checkArgs
+          python -B bench/m53_oracle.py "$env:RUNNER_TEMP/c02-extra.json" --replay
           python -B bench/m52_boundary.py "$env:RUNNER_TEMP/boundary.json"
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
@@ -85,9 +88,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m52-windows-${{ matrix.variant }}
+          name: m53-windows-${{ matrix.variant }}
           path: |
             ${{ runner.temp }}/m52/
+            ${{ runner.temp }}/c02-extra.json
             ${{ runner.temp }}/mutations.json
             ${{ runner.temp }}/boundary.json
             ${{ runner.temp }}/geometry/

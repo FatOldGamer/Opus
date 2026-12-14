@@ -63,6 +63,14 @@ unsafe extern "C" {
         revolve: i32,
         out: *mut *mut c_void,
     ) -> i32;
+    fn opus_prism(
+        points: *const [f64; 2],
+        n: usize,
+        height: f64,
+        frame: *const f64,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_plane(body: *const c_void, index: usize, orientation: usize, out: *mut f64) -> i32;
     fn opus_cut(
         body: *const c_void,
         centers: *const [f64; 2],
@@ -181,6 +189,18 @@ impl Shape {
         shape(|out| unsafe {
             opus_sweep(points.as_ptr(), points.len(), amount, revolve.into(), out)
         })
+    }
+    pub fn prism(points: &[[f64; 2]], height: f64, frame: &[f64; 9]) -> Result<Self, Error> {
+        // SAFETY: the point slice, nine frame values and out pointer outlive the synchronous call.
+        shape(|out| unsafe {
+            opus_prism(points.as_ptr(), points.len(), height, frame.as_ptr(), out)
+        })
+    }
+    pub fn plane(&self, [i, o]: Member) -> Result<[[f64; 3]; 2], Error> {
+        let mut a = [0.; 6];
+        // SAFETY: the native call validates the member and writes six doubles into owned storage.
+        status(unsafe { opus_plane(self.0.as_ptr(), i, o, a.as_mut_ptr()) })?;
+        Ok([[a[0], a[1], a[2]], [a[3], a[4], a[5]]])
     }
     pub fn holes(
         &self,

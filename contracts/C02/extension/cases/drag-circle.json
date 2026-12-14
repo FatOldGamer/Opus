@@ -1,0 +1,57 @@
+{
+  "points": {
+    "O": [
+      0,
+      0
+    ],
+    "P": [
+      5,
+      0
+    ]
+  },
+  "lines": {},
+  "circles": {
+    "C": [
+      "O",
+      5
+    ]
+  },
+  "constraints": [
+    [
+      "pin-O",
+      "fix",
+      [
+        "O"
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    [
+      "r",
+      "radius",
+      [
+        "C"
+      ],
+      5
+    ],
+    [
+      "relation",
+      "point_on_circle",
+      [
+        "P",
+        "C"
+      ],
+      null
+    ]
+  ],
+  "pointer": {
+    "point": "P",
+    "target_mm": [
+      9,
+      12
+    ],
+    "tolerance_mm": 1e-06
+  }
+}
