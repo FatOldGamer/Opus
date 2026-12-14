@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
-      - run: python -m pip install --only-binary=:all: --no-deps z3-solver==4.15.4.0
+      - run: 'python -m pip install --only-binary=:all: --no-deps z3-solver==4.15.4.0'
       - name: Bouw en kwalificeer M5.3
         shell: pwsh
         run: |
