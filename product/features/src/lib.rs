@@ -5,7 +5,9 @@ mod lane;
 pub mod parallel;
 pub mod placement;
 pub use lane::History;
-use opus_kernel::{Body, Finish, Kernel, KernelIdentity, Operation, RefId, finish_reference};
+use opus_kernel::{
+    Body, Finish, Kernel, KernelIdentity, Operation, RefId, ReferenceBody, finish_reference,
+};
 use opus_sketch::Sketch;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,16 +15,16 @@ use std::error::Error;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub type Steps = Vec<(String, Operation)>;
-pub struct Stage {
-    pub body: Body,
+pub struct Stage<B = Body> {
+    pub body: B,
     selection: Option<RefId>,
     pub origin: (String, Vec<String>),
     identity: KernelIdentity,
     ports: std::sync::Arc<std::sync::OnceLock<Evidence>>,
 }
-impl std::ops::Deref for Stage {
-    type Target = Body;
-    fn deref(&self) -> &Body {
+impl<B> std::ops::Deref for Stage<B> {
+    type Target = B;
+    fn deref(&self) -> &B {
         &self.body
     }
 }
@@ -49,8 +51,8 @@ impl Evidence {
             })
     }
 }
-impl Stage {
-    pub fn evidence(&self, k: &impl Kernel) -> Result<&Evidence> {
+impl<B: ReferenceBody> Stage<B> {
+    pub fn evidence(&self, k: &impl Kernel<Body = B>) -> Result<&Evidence> {
         if self.identity != k.identity() {
             return Err("feature.kernel_mismatch".into());
         }
@@ -261,15 +263,19 @@ pub fn profile_steps(
     steps.push((kind.to_owned(), operation(profile, kind, None, ports)?));
     Ok(steps)
 }
-pub fn build(kernel: &impl Kernel, steps: Steps, previous: Option<&History>) -> Result<History> {
+pub fn build<K: Kernel>(
+    kernel: &K,
+    steps: Steps,
+    previous: Option<&History<K::Body>>,
+) -> Result<History<K::Body>> {
     build_checked(kernel, steps, previous, || Ok(()))
 }
-pub fn build_checked(
-    kernel: &impl Kernel,
+pub fn build_checked<K: Kernel>(
+    kernel: &K,
     steps: Steps,
-    previous: Option<&History>,
+    previous: Option<&History<K::Body>>,
     checkpoint: impl FnMut() -> Result<()>,
-) -> Result<History> {
+) -> Result<History<K::Body>> {
     if steps.is_empty() {
         return Err("feature.empty_part".into());
     }
@@ -278,9 +284,9 @@ pub fn build_checked(
     let previous = previous.filter(|h| h.output().is_some_and(|s| s.identity == identity));
     History::run(steps, previous, kernel, checkpoint)
 }
-impl Stage {
+impl<B: ReferenceBody> Stage<B> {
     fn compute(
-        k: &impl Kernel,
+        k: &impl Kernel<Body = B>,
         id: &str,
         op: &Operation,
         parent: Option<&Self>,
@@ -319,7 +325,7 @@ impl Stage {
             ports: Default::default(),
         })
     }
-    fn same(&self, k: &impl Kernel, previous: &Stage) -> Result<bool> {
+    fn same(&self, k: &impl Kernel<Body = B>, previous: &Self) -> Result<bool> {
         if self.selection != previous.selection || k.distinct(self, previous) {
             return Ok(false);
         }

@@ -1,0 +1,183 @@
+{
+  "action": "inspect",
+  "source": "notch/000",
+  "document": {
+    "title": "M5.2 • notch/000",
+    "parameters": [
+      [
+        "h",
+        10
+      ]
+    ],
+    "sketch": {
+      "points": [
+        {
+          "id": "A",
+          "x": 8.5,
+          "y": 0
+        },
+        {
+          "id": "B",
+          "x": 48.5,
+          "y": 0
+        },
+        {
+          "id": "C",
+          "x": 48.5,
+          "y": 23.25
+        },
+        {
+          "id": "D",
+          "x": 8.5,
+          "y": 23.25
+        }
+      ],
+      "lines": [
+        {
+          "id": "LAB",
+          "start": "A",
+          "end": "B"
+        },
+        {
+          "id": "LBC",
+          "start": "B",
+          "end": "C"
+        },
+        {
+          "id": "LCD",
+          "start": "C",
+          "end": "D"
+        },
+        {
+          "id": "LDA",
+          "start": "D",
+          "end": "A"
+        }
+      ],
+      "circles": [],
+      "constraints": [
+        {
+          "id": "FA",
+          "kind": "fix",
+          "refs": [
+            "A"
+          ],
+          "value": null
+        },
+        {
+          "id": "FB",
+          "kind": "fix",
+          "refs": [
+            "B"
+          ],
+          "value": null
+        },
+        {
+          "id": "FC",
+          "kind": "fix",
+          "refs": [
+            "C"
+          ],
+          "value": null
+        },
+        {
+          "id": "FD",
+          "kind": "fix",
+          "refs": [
+            "D"
+          ],
+          "value": null
+        }
+      ]
+    },
+    "profile": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "features": [
+      {
+        "id": "Base",
+        "kind": "extrude",
+        "values": [
+          [
+            "height",
+            "h"
+          ]
+        ]
+      },
+      {
+        "id": "Notch",
+        "kind": "hole",
+        "values": [
+          [
+            "x",
+            23.5
+          ],
+          [
+            "y",
+            0
+          ],
+          [
+            "diameter",
+            1.25
+          ],
+          [
+            "depth",
+            null
+          ]
+        ],
+        "anchor": "face"
+      }
+    ],
+    "pinned": [
+      {
+        "name": "front_bottom",
+        "expected": {
+          "feature": "Base",
+          "operation": "extrude",
+          "role": "bottom",
+          "entities": [
+            "A",
+            "B"
+          ]
+        }
+      },
+      {
+        "name": "front_top",
+        "expected": {
+          "feature": "Base",
+          "operation": "extrude",
+          "role": "top",
+          "entities": [
+            "A",
+            "B"
+          ]
+        }
+      },
+      {
+        "name": "rear_top",
+        "expected": {
+          "feature": "Base",
+          "operation": "extrude",
+          "role": "top",
+          "entities": [
+            "C",
+            "D"
+          ]
+        }
+      }
+    ],
+    "metadata": {
+      "drawing": "R-α",
+      "sequence": 9007199254740993,
+      "subassembly": {
+        "external": [
+          "part/1",
+          null
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "fields": {
+    "status": [
+      "resolved",
+      "resolved",
+      "provenance_changed",
+      "missing"
+    ],
+    "source_status": [
+      "resolved",
+      "resolved",
+      "provenance_changed",
+      "missing"
+    ],
+    "candidates": [
+      1,
+      1,
+      1,
+      0
+    ],
+    "volume_mm3": 2880,
+    "valid": true,
+    "edge_lengths_mm": [
+      [],
+      [],
+      [],
+      []
+    ],
+    "placed": {
+      "vertices_mm": [
+        [
+          10,
+          3,
+          6
+        ],
+        [
+          13,
+          7,
+          6
+        ],
+        [
+          11.4,
+          8.2,
+          6
+        ],
+        [
+          8.4,
+          4.2,
+          6
+        ]
+      ],
+      "ids": [
+        "P",
+        "Q",
+        "R",
+        "S"
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "volume_mm3": 30,
+      "top_center_mm": [
+        10.7,
+        5.6,
+        9
+      ],
+      "valid": true
+    }
+  },
+  "absolute_tolerance": {
+    "volume_mm3": 1e-06,
+    "placed.vertices_mm": 1e-06,
+    "placed.normal": 1e-06,
+    "placed.volume_mm3": 1e-06,
+    "placed.top_center_mm": 1e-06
+  },
+  "derivation": "The base top is z=6. Project the datum, use orthonormal axes (3,4,0)/5 and (-4,3,0)/5. The 5 by 2 pad rises 3 mm. OldBase is a different provenance, Q is absent."
+}

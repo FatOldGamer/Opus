@@ -33,7 +33,8 @@ impl<K> Probe<K> {
         }
     }
 }
-impl<K: Kernel> Kernel for Probe<K> {
+impl<K: Kernel<Body = Body>> Kernel for Probe<K> {
+    type Body = Body;
     fn identity(&self) -> opus_kernel::KernelIdentity {
         self.kernel.identity()
     }
@@ -78,7 +79,7 @@ fn edit(doc: &mut Part, name: &str) -> Result<()> {
     };
     doc.edit(param, Expression::Text(value.to_owned()))
 }
-fn prior(doc: &Value, k: &impl Kernel) -> Result<History> {
+fn prior(doc: &Value, k: &impl Kernel<Body = Body>) -> Result<History> {
     let base: Part = serde_json::from_value(doc.clone())?;
     let old = build(k, base.fresh_steps()?, None)?;
     // Give BOTH arms even the intermediate cached evidence, including the control.
@@ -87,7 +88,12 @@ fn prior(doc: &Value, k: &impl Kernel) -> Result<History> {
     }
     Ok(old)
 }
-fn run(doc: &Value, case: &str, old: &mut Option<History>, kernel: impl Kernel) -> Result<Value> {
+fn run(
+    doc: &Value,
+    case: &str,
+    old: &mut Option<History>,
+    kernel: impl Kernel<Body = Body>,
+) -> Result<Value> {
     let mut model: Part = serde_json::from_value(doc.clone())?;
     let previous = if case == "cold" {
         None

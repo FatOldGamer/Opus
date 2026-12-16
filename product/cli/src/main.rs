@@ -3,6 +3,7 @@ use opus_kernel::{Kernel, Occt};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 mod c06;
+mod c08;
 mod contracts;
 mod cutoff;
 mod parts;
@@ -91,13 +92,41 @@ fn dispatch(job: Job) -> Row {
 
 fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
     match args {
-        [mode, input] if mode == "--read-part" => {
-            let doc = opus_storage::load(Path::new(input))?;
+        [mode, input] if mode == "--inspect-part" => {
+            serde_json::to_writer(std::io::stdout().lock(), &c08::inspect(Path::new(input))?)?;
+        }
+        [mode, input]
+            if mode == "--migrate-part"
+                || mode == "--inject-full"
+                || mode == "--inject-interrupt" =>
+        {
+            let path = Path::new(input);
+            let changed = if mode == "--inject-full" {
+                opus_storage::migrate_checked(path, Some(1), || Ok(()))?
+            } else if mode == "--inject-interrupt" {
+                opus_storage::migrate_checked(path, None, || {
+                    Err(std::io::ErrorKind::Interrupted.into())
+                })?
+            } else {
+                opus_storage::migrate(path)?
+            };
+            println!("{changed}");
+        }
+        [mode, input] if mode == "--read-part" || mode == "--read-part-v1" => {
+            let doc = if mode == "--read-part-v1" {
+                opus_storage::load_v1(Path::new(input))?
+            } else {
+                opus_storage::load(Path::new(input))?
+            };
             serde_json::to_writer(std::io::stdout().lock(), &doc)?;
         }
-        [mode, input, output] if mode == "--write-part" => {
+        [mode, input, output] if mode == "--write-part" || mode == "--write-part-v1" => {
             let doc = serde_json::from_reader(BufReader::new(fs::File::open(input)?))?;
-            opus_storage::save(Path::new(output), &doc)?;
+            if mode == "--write-part-v1" {
+                opus_storage::save_v1(Path::new(output), &doc)?;
+            } else {
+                opus_storage::save(Path::new(output), &doc)?;
+            }
         }
         [input, output] => {
             let request: Request = serde_json::from_reader(BufReader::new(fs::File::open(input)?))?;
@@ -121,7 +150,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         }
         _ => {
             return Err(
-                "usage: opus-contract-adapter REQUEST RESPONSE | --box-brep DX DY DZ FILE | --read-part FILE | --write-part JSON FILE".into(),
+                "usage: opus-contract-adapter REQUEST RESPONSE | --box-brep DX DY DZ FILE | --read-part[-v1] FILE | --write-part[-v1] JSON FILE | --migrate-part FILE | --inspect-part FILE".into(),
             );
         }
     }

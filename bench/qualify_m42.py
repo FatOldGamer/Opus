@@ -35,12 +35,13 @@ def verify_files(executable, out, commit):
         rust = subprocess.check_output([executable, '--read-part', src])
         require(json.loads(rust) == json.loads(payload) == wanted, f'{name}: reopened content differs')
         require(digest(src.read_bytes()) == before, f'{name}: read modified original')
-        # A fresh Rust process writes its decoded model; the frozen Python loader checks every field.
+        # The historic reverse test requires an explicit v1 export since M5.4.
+        # The default v2 writer and old-reader refusal are exercised in m54_storage.
         with TemporaryDirectory() as work:
             part = Path(work)/name
             document = Path(work)/'decoded.json'
             document.write_bytes(rust)
-            subprocess.run([executable, '--write-part', document, part], check=True)
+            subprocess.run([executable, '--write-part-v1', document, part], check=True)
             reopened = json.loads(json.dumps(storage.load(part).data()))
             require(reopened == wanted, f'{name}: reverse compatibility failed')
             reverse_hash = digest(part.read_bytes())

@@ -1,5 +1,5 @@
 //! Lane-local backing store for feature nodes. The same Graph drives ordered
-//! rebuilds, port equality and fan-out. A live OCCT body never enters Graph.
+//! rebuilds, port equality and fan-out. A live body never enters Graph.
 use super::{Kernel, KernelIdentity, Operation, Result, Stage, Steps};
 use opus_graph::{Graph, Mode, Port, Rule, Snapshot};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,19 +23,19 @@ impl Port<Version> for BodyPort {
     }
 }
 
-pub struct History {
+pub struct History<B = opus_kernel::Body> {
     graph: Snapshot<(KernelIdentity, Operation), BodyPort, Version>,
-    local: BTreeMap<String, Rc<Stage>>,
+    local: BTreeMap<String, Rc<Stage<B>>>,
     order: Vec<String>,
     pub recomputed: Vec<usize>,
     pub reused: Vec<usize>,
     pub decisions: Vec<(String, bool)>,
 }
-impl History {
-    pub fn stage(&self, id: &str) -> Option<&Stage> {
+impl<B: opus_kernel::ReferenceBody> History<B> {
+    pub fn stage(&self, id: &str) -> Option<&Stage<B>> {
         self.local.get(id).map(Rc::as_ref)
     }
-    pub fn output(&self) -> Option<&Stage> {
+    pub fn output(&self) -> Option<&Stage<B>> {
         self.order.last().and_then(|id| self.stage(id))
     }
     pub fn order(&self) -> &[String] {
@@ -45,7 +45,7 @@ impl History {
     pub(super) fn run(
         steps: Steps,
         previous: Option<&Self>,
-        k: &impl Kernel,
+        k: &impl Kernel<Body = B>,
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
         let identity = k.identity();
@@ -71,7 +71,7 @@ impl History {
         let compute = |id: &str,
                        parent: Option<&str>,
                        op: &Operation,
-                       local: &mut BTreeMap<String, Rc<Stage>>|
+                       local: &mut BTreeMap<String, Rc<Stage<B>>>|
          -> Result<Arc<Version>> {
             let prev = parent
                 .map(|p| local.get(p).ok_or("feature.missing_parent").map(Rc::as_ref))

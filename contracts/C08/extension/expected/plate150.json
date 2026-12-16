@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "cases": [
+      "cold",
+      "early",
+      "late",
+      "height",
+      "width",
+      "middle"
+    ],
+    "stages": 906
+  },
+  "absolute_tolerance": {},
+  "derivation": "Six rebuilds of one extrusion and 150 holes, with unchanged indexed B-rep and reference digests before and after the storage boundary."
+}

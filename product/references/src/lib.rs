@@ -137,7 +137,8 @@ impl RefId {
         (status, p)
     }
 
-    fn pin(&self, ports: &NamedPorts) -> Result<Self, Status> {
+    /// Bind an initial selection or verify a persisted source against this revision.
+    pub fn pin(&self, ports: &NamedPorts) -> Result<Self, Status> {
         let (status, port) = self.lookup(ports);
         match (status, port) {
             (Status::Resolved, Some(p)) => Ok(Self {

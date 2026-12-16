@@ -1,0 +1,283 @@
+{
+  "action": "inspect",
+  "document": {
+    "title": "Schets op bovenvlak",
+    "parameters": [
+      [
+        "h",
+        6
+      ]
+    ],
+    "sketch": {
+      "points": [
+        {
+          "id": "A",
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "B",
+          "x": 24,
+          "y": 0
+        },
+        {
+          "id": "C",
+          "x": 24,
+          "y": 20
+        },
+        {
+          "id": "D",
+          "x": 0,
+          "y": 20
+        }
+      ],
+      "lines": [
+        {
+          "id": "LAB",
+          "start": "A",
+          "end": "B"
+        },
+        {
+          "id": "LBC",
+          "start": "B",
+          "end": "C"
+        },
+        {
+          "id": "LCD",
+          "start": "C",
+          "end": "D"
+        },
+        {
+          "id": "LDA",
+          "start": "D",
+          "end": "A"
+        }
+      ],
+      "circles": [],
+      "constraints": [
+        {
+          "id": "FA",
+          "kind": "fix",
+          "refs": [
+            "A"
+          ],
+          "value": null
+        },
+        {
+          "id": "FB",
+          "kind": "fix",
+          "refs": [
+            "B"
+          ],
+          "value": null
+        },
+        {
+          "id": "FC",
+          "kind": "fix",
+          "refs": [
+            "C"
+          ],
+          "value": null
+        },
+        {
+          "id": "FD",
+          "kind": "fix",
+          "refs": [
+            "D"
+          ],
+          "value": null
+        }
+      ]
+    },
+    "profile": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "features": [
+      {
+        "id": "Base",
+        "kind": "extrude",
+        "values": [
+          [
+            "height",
+            "h"
+          ]
+        ]
+      }
+    ],
+    "pinned": [
+      {
+        "name": "top",
+        "expected": {
+          "feature": "Base",
+          "operation": "extrude",
+          "role": "cap_top",
+          "entities": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        }
+      },
+      {
+        "name": "swept:B→C",
+        "expected": {
+          "feature": "Base",
+          "operation": "extrude",
+          "role": "swept",
+          "entities": [
+            "B",
+            "C"
+          ]
+        }
+      },
+      {
+        "name": "top",
+        "expected": {
+          "feature": "OldBase",
+          "operation": "extrude",
+          "role": "cap_top",
+          "entities": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        }
+      },
+      {
+        "name": "swept:A→Q",
+        "expected": {
+          "feature": "Base",
+          "operation": "extrude",
+          "role": "swept",
+          "entities": [
+            "A",
+            "Q"
+          ]
+        }
+      }
+    ],
+    "placed": {
+      "support": {
+        "kind": "face",
+        "reference": {
+          "name": "top",
+          "expected": {
+            "feature": "Base",
+            "operation": "extrude",
+            "role": "cap_top",
+            "entities": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ]
+          }
+        },
+        "datum_mm": [
+          10,
+          3,
+          15
+        ],
+        "x_direction": [
+          3,
+          4,
+          0
+        ]
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "P",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "Q",
+            "x": 5,
+            "y": 0
+          },
+          {
+            "id": "R",
+            "x": 5,
+            "y": 2
+          },
+          {
+            "id": "S",
+            "x": 0,
+            "y": 2
+          }
+        ],
+        "lines": [
+          {
+            "id": "LPQ",
+            "start": "P",
+            "end": "Q"
+          },
+          {
+            "id": "LQR",
+            "start": "Q",
+            "end": "R"
+          },
+          {
+            "id": "LRS",
+            "start": "R",
+            "end": "S"
+          },
+          {
+            "id": "LSP",
+            "start": "S",
+            "end": "P"
+          }
+        ],
+        "circles": [],
+        "constraints": [
+          {
+            "id": "FP",
+            "kind": "fix",
+            "refs": [
+              "P"
+            ],
+            "value": null
+          },
+          {
+            "id": "FQ",
+            "kind": "fix",
+            "refs": [
+              "Q"
+            ],
+            "value": null
+          },
+          {
+            "id": "FR",
+            "kind": "fix",
+            "refs": [
+              "R"
+            ],
+            "value": null
+          },
+          {
+            "id": "FS",
+            "kind": "fix",
+            "refs": [
+              "S"
+            ],
+            "value": null
+          }
+        ]
+      },
+      "profile": [
+        "P",
+        "Q",
+        "R",
+        "S"
+      ],
+      "height_mm": 3,
+      "id": "Pad"
+    }
+  }
+}

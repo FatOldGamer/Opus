@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "code": "storage.document",
+    "unchanged": true
+  },
+  "absolute_tolerance": {},
+  "derivation": "The published part and the files next to it must stay untouched on failure."
+}

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-//! Kernel-neutral operations. Shapes cross this first boundary as serialized B-reps.
+//! A kernel owns live bodies in its native representation. Only evidence
+//! and explicitly frozen snapshots cross owner boundaries.
 pub mod budget;
 mod transport;
 pub use transport::FrozenBody;
@@ -18,24 +19,57 @@ pub enum KernelError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct KernelIdentity(pub &'static str, pub &'static str, pub u64);
 
+/// The feature graph owns the source ID. The kernel supplies topology and
+/// provenance without exposing its internal handles to the graph.
+pub trait ReferenceBody {
+    fn identify_source(&mut self, id: &str);
+    fn ports(&self) -> Result<NamedPorts, KernelError>;
+    fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
+        id.pin(&self.ports()?).map_err(KernelError::Reference)
+    }
+}
+
 pub trait Kernel {
+    /// Lane-local bodies need neither Send nor Clone.
+    type Body: ReferenceBody;
+
     fn identity(&self) -> KernelIdentity;
     /// Only a proof of inequality. The default always requires exact evidence.
-    fn distinct(&self, _a: &Body, _b: &Body) -> bool {
+    fn distinct(&self, _a: &Self::Body, _b: &Self::Body) -> bool {
         false
     }
     fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError>;
-    fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError>;
-    fn measure(&self, body: &Body) -> Result<Measurement, KernelError>;
-    fn serialize(&self, body: &Body) -> Result<Vec<u8>, KernelError>;
+    fn apply(
+        &self,
+        parent: Option<&Self::Body>,
+        operation: &Operation,
+    ) -> Result<Self::Body, KernelError>;
+    fn measure(&self, body: &Self::Body) -> Result<Measurement, KernelError>;
+    fn serialize(&self, body: &Self::Body) -> Result<Vec<u8>, KernelError>;
 }
 
 pub use opus_references::{
-    Binding, HistoryRecord, NamedPort, NamedPorts, RefId, Status, finish_reference,
+    Binding, HistoryRecord, NamedPort, NamedPorts, Primitive, Provenance, RefId, Role, Status,
+    finish_reference,
 };
-use opus_references::{Change, Member, Primitive, Sweep, Table, Witness};
+use opus_references::{Change, Member, Sweep, Table, Witness};
 
+/// Opaque body used by the two OCCT routes.
 pub struct Body(opus_occt_sys::part::Shape, Table);
+
+impl ReferenceBody for Body {
+    fn identify_source(&mut self, id: &str) {
+        Body::identify_source(self, id);
+    }
+    fn ports(&self) -> Result<NamedPorts, KernelError> {
+        Body::ports(self)
+    }
+    fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
+        // Use the unmeasured reference table. A selection does not need a witness.
+        Body::pin(self, id)
+    }
+}
+
 /// One lease per OS worker. Drop lane-local state before dropping this guard.
 pub struct WorkerContext {
     _lease: opus_occt_sys::worker::Worker,
@@ -253,6 +287,7 @@ impl Occt {
 /// Reference path for differential tests: untrimmed workload, exact port comparison.
 pub struct FullOcct;
 impl Kernel for FullOcct {
+    type Body = Body;
     fn identity(&self) -> KernelIdentity {
         Occt.identity()
     }
@@ -282,6 +317,7 @@ impl Kernel for FullOcct {
 }
 
 impl Kernel for Occt {
+    type Body = Body;
     fn identity(&self) -> KernelIdentity {
         KernelIdentity(
             opus_occt_sys::part::kernel_version(),

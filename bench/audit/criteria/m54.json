@@ -1,0 +1,12 @@
+{
+  "source": "08 §4 and 14 §4. M5.4 kernel boundary and lossless single-part migration.",
+  "seed": 1729,
+  "schema": {"format": "opus.part.v2", "component": "opus.part", "version": 2},
+  "oracle": "SQLite inspection with Python, source bytes, independently constructed v1 and v2, analytical status, coordinates, volumes and existing frozen M5.2/M5.3 witnesses. Exact IDs, statuses, payload, checksums and codes.",
+  "original": "Preserve the 67 cases, 27 C02 extensions and both original C08 v1 files. Four original C08 and all positive and negative C08 extension checks must pass. Test stock and worker.",
+  "v1_reader_error": "storage.format",
+  "historical_reader_sha256": "c1d52d6f53a66eb977b81a466470a710fd346baad500af23d0ff0a49f4e276a3",
+  "migration": "Read without writing. Explicit v1 to v2 in place, byte-for-byte identical payload. Validate repeated migration without rewriting. Reject invalid version, checksum, corrupt document and duplicate records. Interrupted and disk-full staging preserve v1. Default save writes v2. Explicit v1 export remains tested.",
+  "geometric_proof": "M5.2 notch/000 and a sketch placed on a pinned face. Rebuild the actual geometry and compare source status, candidates, identities, volume and geometry against analytical witnesses before and after migration. Detect an altered provenance. Recompute the six benchmark edits on the migrated 150-hole plate. All 906 full and incremental B-rep and reference digests must match the unmigrated runs.",
+  "kernel": "Compile and run the actual feature path with an unrelated second body type. No concrete native shape in opus-features and no predefined edge names in Operation."
+}

@@ -101,6 +101,7 @@ fn changed_writer_invalidates_even_unchanged_inputs_and_cached_evidence() {
     use opus_kernel::{Body, KernelError, KernelIdentity, Measurement};
     struct NextWriter;
     impl Kernel for NextWriter {
+        type Body = Body;
         fn identity(&self) -> KernelIdentity {
             let mut id = Occt.identity();
             id.1 = "test/other-writer";

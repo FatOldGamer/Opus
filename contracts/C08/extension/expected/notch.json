@@ -1,0 +1,39 @@
+{
+  "fields": {
+    "status": [
+      "ambiguous",
+      "ambiguous",
+      "resolved"
+    ],
+    "source_status": [
+      "resolved",
+      "resolved",
+      "resolved"
+    ],
+    "candidates": [
+      2,
+      2,
+      1
+    ],
+    "volume_mm3": 9293.864076848457,
+    "valid": true,
+    "edge_lengths_mm": [
+      [
+        14.375,
+        24.375
+      ],
+      [
+        14.375,
+        24.375
+      ],
+      [
+        40.0
+      ]
+    ]
+  },
+  "absolute_tolerance": {
+    "volume_mm3": 1e-06,
+    "edge_lengths_mm": 1e-06
+  },
+  "derivation": "The through cut removes a half cylinder on AB. Its radius is 0.625 mm. Both AB edges split at x=22.875 and 24.125, CD remains whole."
+}

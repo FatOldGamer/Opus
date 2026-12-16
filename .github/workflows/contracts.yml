@@ -54,7 +54,7 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
       - run: 'python -m pip install --only-binary=:all: --no-deps z3-solver==4.15.4.0'
-      - name: Bouw en kwalificeer M5.3
+      - name: Bouw en kwalificeer M5.4
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -81,6 +81,8 @@ jobs:
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
           python -B bench/serial_plate.py --geometry "$env:RUNNER_TEMP/geometry" @checkArgs
+          python -B bench/m54_storage.py "$env:RUNNER_TEMP/c08-extra.json" --geometry "$env:RUNNER_TEMP/geometry" @checkArgs
+          python -B bench/m54_storage.py "$env:RUNNER_TEMP/c08-extra.json" --geometry "$env:RUNNER_TEMP/geometry" --replay
           $proof=Get-Content -Raw "$env:RUNNER_TEMP/geometry/geometry.json" | ConvertFrom-Json
           if ($proof.stages -ne 906 -or $proof.negative_control.rejected_at -ne 'Gat 075') {
             throw 'Onvolledige geometriecontrole of foutinjectie'
@@ -88,10 +90,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m53-windows-${{ matrix.variant }}
+          name: m54-windows-${{ matrix.variant }}
           path: |
             ${{ runner.temp }}/m52/
             ${{ runner.temp }}/c02-extra.json
+            ${{ runner.temp }}/c08-extra.json
             ${{ runner.temp }}/mutations.json
             ${{ runner.temp }}/boundary.json
             ${{ runner.temp }}/geometry/
