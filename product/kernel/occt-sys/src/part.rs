@@ -65,7 +65,21 @@ struct Metrics {
     valid: i32,
 }
 
+#[repr(C)]
+struct PathSpan {
+    count: usize,
+    xyz: [[f64; 3]; 3],
+}
+
 unsafe extern "C" {
+    fn opus_path_sweep(
+        p: *const [f64; 2],
+        n: usize,
+        path: *const PathSpan,
+        spans: usize,
+        axis: *const f64,
+        out: *mut *mut c_void,
+    ) -> i32;
     fn opus_set_cancel(next: Cancel) -> Cancel;
     fn opus_distinct(a: *const c_void, b: *const c_void) -> i32;
     fn opus_localized_cut(body: *const c_void) -> i32;
@@ -292,6 +306,37 @@ impl Shape {
         // SAFETY: the point array and output slot remain valid throughout the call.
         shape(|out| unsafe {
             opus_sweep(points.as_ptr(), points.len(), amount, revolve.into(), out)
+        })
+    }
+    pub fn path_sweep(
+        profile: &[[f64; 2]],
+        path: &[Vec<[f64; 3]>],
+        x_axis: [f64; 3],
+    ) -> Result<Self, Error> {
+        if !(1..=32).contains(&path.len()) || !(3..=256).contains(&profile.len()) {
+            return Err(Error::InvalidArgument);
+        }
+        let mut spans = Vec::with_capacity(path.len());
+        for points in path {
+            let count = points.len();
+            if !(2..=3).contains(&count) {
+                return Err(Error::InvalidArgument);
+            }
+            let mut xyz = [[0.; 3]; 3];
+            xyz[..count].copy_from_slice(points);
+            spans.push(PathSpan { count, xyz });
+        }
+        // SAFETY: profile, C-layout spans and three axis coordinates stay alive
+        // during the synchronous call. Only a complete solid changes ownership.
+        shape(|out| unsafe {
+            opus_path_sweep(
+                profile.as_ptr(),
+                profile.len(),
+                spans.as_ptr(),
+                spans.len(),
+                x_axis.as_ptr(),
+                out,
+            )
         })
     }
     pub fn prism(points: &[[f64; 2]], height: f64, frame: &[f64; 9]) -> Result<Self, Error> {

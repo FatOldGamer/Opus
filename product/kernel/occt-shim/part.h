@@ -13,6 +13,13 @@ typedef struct {
     int valid;
 } OpusMeasure;
 int opus_sweep(const OpusPoint *points, size_t count, double amount, int revolve, OpusShape **out);
+typedef struct {
+    size_t count;
+    double xyz[3][3];
+} OpusPathSpan;
+/* One ordered span is [from,to] or [from,through,to] in world coordinates. */
+int opus_path_sweep(const OpusPoint *p, size_t n, const OpusPathSpan *path, size_t spans,
+                    const double axis[3], OpusShape **out);
 /* [origin, local unit X, local unit Y] in world coordinates. */
 int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9], OpusShape **out);
 /* [point, outward normal] for one planar face. */

@@ -84,6 +84,7 @@ struct Feature {
     operation_version: Option<u32>,
     values: Vec<(String, Option<Expression>)>,
     anchor: Option<String>,
+    path: Option<Vec<Vec<[Expression; 3]>>>,
     #[serde(default)]
     suppressed: bool,
 }
@@ -178,11 +179,39 @@ impl Part {
                         return Err("feature.duplicate_port".into());
                     }
                 }
+                let path = f
+                    .path
+                    .as_ref()
+                    .map(|spans| -> Result<registry::Path> {
+                        spans
+                            .iter()
+                            .map(|span| {
+                                span.iter()
+                                    .map(|[x, y, z]| {
+                                        Ok([
+                                            resolve(x, table, Dimension::Length)?,
+                                            resolve(y, table, Dimension::Length)?,
+                                            resolve(z, table, Dimension::Length)?,
+                                        ])
+                                    })
+                                    .collect()
+                            })
+                            .collect()
+                    })
+                    .transpose()?;
+                let input = path.as_ref().map(|path| registry::ProfileInput {
+                    entities: entity_ids,
+                    points: profile,
+                    path,
+                });
                 steps.push((
                     f.id.clone(),
-                    index.bind_feature(&f.id, &f.kind, version, args)?,
+                    index.bind_input(&f.id, &f.kind, version, args, input)?,
                 ));
                 continue;
+            }
+            if f.path.is_some() {
+                return Err("feature.unknown_port path".into());
             }
             if version != 1 {
                 return Err(
@@ -353,11 +382,12 @@ impl<B: ReferenceBody> Stage<B> {
         parent: Option<&Self>,
         prior: Option<&Self>,
     ) -> Result<Self> {
-        let origin = match op {
-            Operation::Extrude { entities, .. } | Operation::Revolve { entities, .. } => {
-                (id.to_owned(), entities.clone())
-            }
-            _ => parent.ok_or("feature.missing_parent")?.origin.clone(),
+        if matches!(op,Operation::Registered(r) if r.source_id().is_some_and(|source|source!=id)) {
+            return Err("feature.source_mismatch".into());
+        }
+        let origin = match op.source_entities() {
+            Some(entities) => (id.to_owned(), entities.to_vec()),
+            None => parent.ok_or("feature.missing_parent")?.origin.clone(),
         };
         let selected;
         let mut selection = None;

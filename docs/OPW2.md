@@ -51,7 +51,7 @@ Een taak zonder argumenten is een JSON-string. Anders is het een object met prec
 | Bisect | Getal x, splits met vlak X=x, behoud beide delen | Shape |
 | Cut | `[centra,diameter,diepte,lokaal]`. Centra zijn XY-paren op voorraad met bekende bovenzijde. Snij in −Z. Null is doorlopend. Diameter en eventuele diepte positief. Lokaal staat een bewezen equivalente lokale snede toe | Shape |
 | Finish | `[maat,afschuinen,lid]`, positieve maat, true voor afschuinen, false voor afronden | Shape |
-| Registered | `[owner,descriptor,waarden,lokaal]`, descriptor gelijk aan de registratie. De werker ondersteunt de doorgaande boring en de hieronder beschreven lichaamsspiegeling | Shape |
+| Registered | `[owner,descriptor,waarden,lokaal]`, descriptor gelijk aan de registratie. De werker adverteert de uitbreidingen in de catalogus, inclusief de profielroute zonder ouder | Shape |
 | Witness | Lijst leden in gewenste volgorde | `{"Witness":[[soort,maat,x,y,z],...]}`. Oppervlakte of lengte en zwaartepunt per vlak of rand |
 | Plane | Eén vlaklid | `{"Plane":[[x,y,z],[nx,ny,nz]]}`. Punt en uitwendige eenheidsnormaal van het vlak in de solid |
 | Properties | Geen | `{"Properties":P}` |
@@ -113,7 +113,7 @@ De stapfout `{"PlanError":[43,"Failed"]}` noemt de mislukte ID en een van `Inval
 
 De host kiest de route per soort en versie uit de bij de start ontvangen catalogus. Per installatie is één uitvoerbaar profiel actief. Een tweede leverancier kan een eigen profiel leveren met dezelfde bewijsidentiteit en de vereiste basisopdrachten. Er is geen overdracht tussen twee verschillende kernels in één keten. De eerste geaccepteerde catalogus bindt de volledige procespool tot afsluiting, ook de volgorde van de lijsten. Bij een ander aanbod na verlies weigert de eigenaar de vervanging. Een onbekende beperking vereist expliciete ondersteuning voordat de eigenaar dat profiel kan gebruiken.
 
-De ingebouwde opdrachten van 2.1 behouden hun bestaande constructies in Rust en hun binaire protocol. Een toevoeging loopt via de open variant `Registered`. De werker registreert in één stap de unieke beschrijving en de uitvoerende functie. Hetzelfde register levert de catalogus en kiest de functie. De eigenaar bindt de poorten aan eenheden en waarden in het document. Een ontbrekende parameter, onbekende naam, verkeerde eenheid of conflicterende registratie blokkeert de aanroep. Het huidige uitbreidingsprofiel dient voor één ouderlichaam en numerieke parameters. Referentieverzamelingen en meerdere invoerlichamen vereisen een volgende expliciete protocoluitbreiding. De evaluator heeft geen lijst van uitbreidingsnamen.
+De ingebouwde opdrachten van 2.1 behouden hun bestaande constructies in Rust en hun binaire protocol. Een toevoeging loopt via de open variant `Registered`. De werker registreert in één stap de unieke beschrijving en de uitvoerende functie. Hetzelfde register levert de catalogus en kiest de functie. De eigenaar bindt de poorten aan eenheden en waarden in het document. Een ontbrekende parameter, onbekende naam, verkeerde eenheid of conflicterende registratie blokkeert de aanroep. Zonder het beleid `profile` wijzigt een uitbreiding één ouderlichaam met numerieke parameters. Bij `profile` begint een lichaam vanuit een opgelost profiel en een geordend pad. Referentieverzamelingen en meerdere invoerlichamen vereisen een volgende expliciete protocoluitbreiding. De evaluator heeft geen lijst van uitbreidingsnamen.
 
 ### Weigeringen en procesgrens
 
@@ -195,3 +195,32 @@ De richting wordt genormaliseerd. De staphoek in graden volgt de rechterhandrege
 Dezelfde grenzen van 2 t/m 1.024 posities en 32 MiB ruwe topologie gelden als bij het lineaire patroon. Het registratiebeleid `pattern` bewaart de bron en de geordende beelden. Zo kiest `RefId::pattern("kring", 2, "bottom:A→B")` de derde positie, ook na een hoekwijziging. Gedeeltelijk overlappende lichamen blijven afzonderlijk. Een nulrichting is ongeldig. Een volledige of nulomwenteling als stap geeft `{"CopyFailed":1}`. Met een vijfde positie in dit voorbeeld geeft de werker `{"CopyFailed":4}`. Er volgt geen deelresultaat.
 
 De [documentproef](../product/cli/tests/circular.rs) controleert onder meer opslaan en het afschuinen van één kopie. Het [analytische contract](../contracts/featurelaag1/circular/contract.md) toetst de geometrie en herkomst.
+
+## Sweep langs een vlak pad
+
+Deze [registratie](../product/kernel/src/remote/providers.rs) begint een lichaam. De oudere opdracht `Sweep` in het basisprotocol blijft voor extrusie en omwenteling beschikbaar. De twee opdrachten hebben verschillende invoer. De [sweepproef](../contracts/featurelaag1/sweep/contract.md) gebruikt uitsluitend de nieuwe registratie.
+
+```json
+{"name":"opus.sweep","version":1,"ports":{"xx":"scalar","xy":"scalar","xz":"scalar"},"lineage":"profile"}
+```
+
+Het generieke beleid `profile` vereist dat `parent`, `other` en `delta_from` ontbreken of null zijn. Naast alle numerieke poorten bevat het argumentobject precies twee gereserveerde velden. `profile` bevat de opgeloste XY-punten van de schets in mm, tegen de klok in en zonder herhaling van het beginpunt. `path` bevat een geordende lijst van ruimtelijke puntenreeksen, ook in mm. Iedere reeks beschrijft één lijn met begin en einde of één cirkelboog met begin, tussenpunt en einde. In het document komen de profielpunten en hun identiteit uit de bestaande schets. De coördinaten van het pad mogen lengte-expressies zijn. De werker ontvangt alleen de opgeloste waarden. De eigenaar bewaart de bron-ID’s.
+
+### Voorbeeld in het onderdeel
+
+Kies voor de schets de vier punten (−2, −1,5), (2, −1,5), (2, 1,5) en (−2, 1,5) mm. Met parameter R = 10 mm beschrijft deze opdracht een kwartcirkel om (10, 0, 0) mm. De raaklijn loopt van +Z naar +X. De doorsnede blijft 12 mm².
+
+```json
+{
+  "id":"rail",
+  "kind":"opus.sweep",
+  "operation_version":1,
+  "values":[["xx",1],["xy",0],["xz",0]],
+  "path":[[[0,0,0],["R/5",0,"R*3/5"],["R",0,"R"]]]
+}
+```
+
+- De baan begint bij de lokale oorsprong van de schets. X volgt uit normalisatie van de dimensieloze vector (xx, xy, xz), Y uit raaklijn kruis X. De raaklijn vormt de positieve Z-as van de doorsnede. De [werker](../product/kernel/occt-shim/path.hxx) verplaatst de doorsnede op een lijn en draait haar om de as van een boog zonder extra verdraaiing. Naast elkaar liggende delen gebruiken dezelfde sectieranden.
+- Het pad is open en vlak in de ruimte. Het bevat 1 t/m 32 delen. Aansluitende punten moeten na oplossen exact gelijk zijn. De eenheidsraaklijnen mogen maximaal 10⁻¹⁰ uiteenlopen. Het inproduct van start-X en raaklijn na normalisatie mag in absolute waarde maximaal 10⁻¹⁰ zijn. De gesloten schets heeft één eenvoudige contour met 3 t/m 256 punten. De versie accepteert geen losse knikken, vrijevormkrommen, binnencontouren, gesloten banen of extra draaihoek.
+- De begin- en eindvlakken heten `start` en `end`. De randen volgen bijvoorbeeld als `start:A→B` en `end:A→B`. De poort `swept:A→B` bevat alle bijbehorende mantelvlakken. Bij meerdere treffers blijft een selectie die één vlak vereist geblokkeerd. De eigenaar controleert aantal, soort en uniciteit van de koppelingen. Hij bewaart de registratie met eigenaar, naam en versie in de herkomst. Het beleid is een uitbreiding van de geregistreerde profielen in OPW2.1. Een oudere client die de nieuwe herkomst niet kan lezen moet de catalogus weigeren.
+- Een onderbreking, nulrichting, knik, collineaire boog of vastgestelde zelfdoorsnijding geeft `Invalid` zonder vorm of topologie. De bestaande fout- en uitvalbewaking blijft actief voor fouten van de geometriekern. De [documentproef](../product/cli/tests/sweep.rs) controleert beide uiteinden vóór publicatie, de parametergeschiedenis, het heropenen met vastgelegde selecties en de afschuining van één eindrand.

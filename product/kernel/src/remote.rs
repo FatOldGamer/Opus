@@ -910,6 +910,7 @@ impl Engine {
                     h.task,
                     Task::Box(..) | Task::Sweep(..) | Task::Prism(..) | Task::Restore
                 ))
+            || matches!(&h.task, Task::Registered(_, schema, _, _) if (schema.lineage==Some(crate::registry::Lineage::Profile)) != h.parent.is_none())
             || !other.is_empty()
             || (image.is_empty() == matches!(h.task, Task::Restore))
         {
@@ -943,7 +944,7 @@ impl Engine {
                     return Err(InvalidArgument);
                 }
                 let run = self.providers.resolve(&owner, &schema, &args)?;
-                run(get()?, &args, local)?
+                run(h.parent.map(|_| get()).transpose()?, &args, local)?
             }
             Task::Restore => Native::thaw_transport(&image)?,
             Task::Snapshot => {
@@ -1232,6 +1233,39 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
         expected
     );
     assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
+    // A profile-root recipe must reproduce both caps and all wall bindings.
+    let curved = crate::registry::available()
+        .unwrap()
+        .bind_input(
+            "rail",
+            "opus.sweep",
+            1,
+            [("xx", 1.), ("xy", 0.), ("xz", 0.)]
+                .into_iter()
+                .map(|(k, v)| (k.into(), v))
+                .collect(),
+            Some(crate::registry::ProfileInput {
+                entities: &["A", "B", "C", "D"].map(String::from),
+                points: &[[-2., -1.5], [2., -1.5], [2., 1.5], [-2., 1.5]],
+                path: &[
+                    vec![[0., 0., 0.], [0., 0., 10.]],
+                    vec![[0., 0., 10.], [2., 0., 16.], [10., 0., 20.]],
+                ],
+            }),
+        )
+        .unwrap();
+    let pipe = Occt.apply(None, &curved).unwrap();
+    let proof = (Occt.serialize(&pipe).unwrap(), pipe.ports().unwrap());
+    KILL_ON_SEND.set(true);
+    assert!(matches!(
+        Occt.serialize(&pipe),
+        Err(KernelError::WorkerExited(_))
+    ));
+    assert_eq!(
+        (Occt.serialize(&pipe).unwrap(), pipe.ports().unwrap()),
+        proof
+    );
+    assert!(Occt.measure(&pipe).unwrap().valid);
     let next = Occt.apply(Some(&restored), &op).unwrap();
     assert!(Occt.measure(&next).unwrap().valid);
     assert_ne!(Occt.serialize(&next).unwrap(), bytes);

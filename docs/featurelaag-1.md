@@ -23,6 +23,8 @@ Kies één gesloten profiel. Bij extrusie bepaal je de richting en hoogte. Bij o
 
 ### Sweep
 
+De eerste uitvoering gebruikt een [geregistreerd profiel en pad](OPW2.md#sweep-langs-een-vlak-pad). Het [analytische contract](../contracts/featurelaag1/sweep/contract.md) toetst de doorsneden en baanranden op rechte stukken en cirkelbogen.
+
 Kies een gesloten profiel en een aaneengesloten pad. Leg het beginpunt, de looprichting en de oriëntatie van het profiel vast. Bij een vlakke bocht draait het profiel met de raaklijn mee zonder extra verdraaiing. Controleer in de voorvertoning beide uiteinden. Een onderbroken pad, een onbepaalde oriëntatie of een zichzelf snijdend lichaam blokkeert bevestiging. Een profiel met oppervlakte 12 mm² langs een rechte baan van 30 mm geeft 360 mm³. Controleer ook positie en oriëntatie halverwege.
 
 ### Loft

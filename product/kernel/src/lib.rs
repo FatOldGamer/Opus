@@ -81,6 +81,48 @@ pub use opus_references::{
 };
 use opus_references::{Change, Member, Sweep, Table, Witness};
 
+/// Validate the stronger open-profile contract before exposing any name.
+/// A missing cap is meaningful on a full revolution, never on this route.
+fn complete_profile(t: &opus_occt_sys::part::Topology, sides: usize, spans: usize) -> bool {
+    let mut used = std::collections::BTreeSet::new();
+    let mut unique = |[i, o]: Member, kind: usize| {
+        i > 0 && o <= 1 && t.kinds.get(i) == Some(&kind) && used.insert(i)
+    };
+    t.ends.len() == sides + 1
+        && t.walls.len() == sides
+        && t.ends.iter().enumerate().all(|(i, pair)| {
+            pair.iter()
+                .all(|m| m.is_some_and(|m| unique(m, if i == 0 { 4 } else { 6 })))
+        })
+        && t.walls
+            .iter()
+            .all(|row| row.len() == spans && row.iter().all(|&m| unique(m, 4)))
+        && t.kinds.iter().filter(|&&kind| kind == 4).count() == 2 + sides * spans
+}
+
+#[cfg(test)]
+#[test]
+fn rejects_broken_profile_mappings() {
+    let mut t = opus_occt_sys::part::Topology {
+        kinds: vec![0, 4, 4, 6, 6, 6, 6, 6, 6, 4, 4, 4],
+        ends: (0..4)
+            .map(|k| [Some([2 * k + 1, 0]), Some([2 * k + 2, 1])])
+            .collect(),
+        walls: (9..12).map(|i| vec![[i, 0]]).collect(),
+        history: vec![],
+    };
+    assert!(complete_profile(&t, 3, 1));
+    for element in [None, Some([1, 0]), Some([4, 1]), Some([2, 3])] {
+        t.ends[0][1] = element;
+        assert!(!complete_profile(&t, 3, 1));
+    }
+    t.ends[0][1] = Some([2, 1]);
+    t.walls[0] = vec![[11, 0]];
+    assert!(!complete_profile(&t, 3, 1));
+    t.walls[0].clear();
+    assert!(!complete_profile(&t, 3, 1));
+}
+
 /// Opaque body used by the two OCCT routes.
 pub struct Body(Shape, Table);
 
@@ -252,6 +294,17 @@ pub enum Operation {
         size: f64,
     },
 }
+impl Operation {
+    /// The graph only needs to know which sketch, if any, owns the root.
+    pub fn source_entities(&self) -> Option<&[String]> {
+        match self {
+            Self::Extrude { entities, .. } | Self::Revolve { entities, .. } => Some(entities),
+            Self::Registered(call) => call.source.as_ref().map(|s| s.entities.as_slice()),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Finish {
     Fillet,
@@ -418,19 +471,41 @@ impl Kernel for Occt {
                 profile,
             ),
             Operation::Registered(req) => {
-                let b = body()?;
-                let shape = Shape::registered(Some(&b.0), req)?;
-                match req.descriptor().lineage {
-                    None => b.follow(shape),
-                    Some(policy) => {
+                let policy = req.descriptor().lineage;
+                if parent.is_none() != (policy == Some(registry::Lineage::Profile)) {
+                    return Err(KernelError::InvalidDimensions);
+                }
+                let shape = Shape::registered(parent.map(|b| &b.0), req)?;
+                let origin = || Derivation {
+                    feature: req.feature.clone(),
+                    operation: req.name().into(),
+                    owner: req.owner().into(),
+                    version: req.version(),
+                    position: None,
+                };
+                match policy {
+                    Some(registry::Lineage::Profile) => {
+                        let source = req.source.as_ref().ok_or(KernelError::InvalidDimensions)?;
+                        let spans = req.args()["path"]
+                            .as_array()
+                            .ok_or(KernelError::WorkerProtocol)?
+                            .len();
+                        if !complete_profile(shape.topology()?, source.points.len(), spans) {
+                            return Err(KernelError::WorkerProtocol);
+                        }
+                        let mut root = Body::sweep(
+                            shape,
+                            Primitive::Profile,
+                            &source.entities,
+                            &source.points,
+                        )?;
+                        root.1.set_registration(origin());
+                        Ok(root)
+                    }
+                    None => body()?.follow(shape),
+                    Some(policy @ (registry::Lineage::Replica | registry::Lineage::Pattern)) => {
+                        let b = body()?;
                         let raw = shape.topology()?;
-                        let origin = Derivation {
-                            feature: req.feature.clone(),
-                            operation: req.name().into(),
-                            owner: req.owner().into(),
-                            version: req.version(),
-                            position: None,
-                        };
                         let change = |i: usize| {
                             let h = raw.history.get(i)?;
                             Some(Change {
@@ -442,15 +517,12 @@ impl Kernel for Occt {
                         };
                         let matches_kind =
                             |i: usize, edge| raw.kinds.get(i) == Some(if edge { &6 } else { &4 });
-                        let table = match policy {
-                            registry::Lineage::Replica => {
-                                b.1.replicate(origin, change, matches_kind)
-                            }
-                            registry::Lineage::Pattern => {
-                                let count = registry::position_count(req.args())
-                                    .ok_or(KernelError::WorkerProtocol)?;
-                                b.1.pattern(origin, count, change, matches_kind)
-                            }
+                        let table = if policy == registry::Lineage::Replica {
+                            b.1.replicate(origin(), change, matches_kind)
+                        } else {
+                            let count = registry::position_count(req.args())
+                                .ok_or(KernelError::WorkerProtocol)?;
+                            b.1.pattern(origin(), count, change, matches_kind)
                         }
                         .ok_or(KernelError::WorkerProtocol)?;
                         Ok(Body(shape, table))

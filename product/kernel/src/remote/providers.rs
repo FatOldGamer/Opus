@@ -6,7 +6,7 @@ use opus_occt_sys::Error;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-type Handler = fn(&Shape, &Value, bool) -> Result<Shape, Error>;
+type Handler = fn(Option<&Shape>, &Value, bool) -> Result<Shape, Error>;
 
 pub(super) struct Providers {
     descriptors: Registry,
@@ -35,6 +35,7 @@ impl Providers {
             (mirror_descriptor(), mirror as Handler),
             (linear_descriptor(), linear as Handler),
             (circular_descriptor(), circular as Handler),
+            (sweep_descriptor(), sweep as Handler),
         ])
     }
 
@@ -62,6 +63,28 @@ impl Providers {
     }
 }
 
+fn sweep_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.sweep".into(),
+        version: 1,
+        ports: ["xx", "xy", "xz"]
+            .map(|k| (k.into(), Unit::Scalar))
+            .into_iter()
+            .collect(),
+        lineage: Some(Lineage::Profile),
+    }
+}
+
+fn sweep(_parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let profile: Vec<[f64; 2]> =
+        serde_json::from_value(args["profile"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let path: crate::registry::Path =
+        serde_json::from_value(args["path"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let val = |k: &str| args[k].as_f64().ok_or(Error::InvalidArgument);
+    Shape::path_sweep(&profile, &path, [val("xx")?, val("xy")?, val("xz")?])
+}
+
 fn circular_descriptor() -> Descriptor {
     use crate::registry::{Lineage, Unit};
     Descriptor {
@@ -84,7 +107,8 @@ fn circular_descriptor() -> Descriptor {
     }
 }
 
-fn circular(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
+fn circular(body: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let body = body.ok_or(Error::InvalidArgument)?;
     let v = |name| {
         args.get(name)
             .and_then(Value::as_f64)
@@ -118,7 +142,8 @@ fn linear_descriptor() -> Descriptor {
     }
 }
 
-fn linear(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
+fn linear(body: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let body = body.ok_or(Error::InvalidArgument)?;
     let v = |name| {
         args.get(name)
             .and_then(Value::as_f64)
@@ -149,7 +174,8 @@ fn mirror_descriptor() -> Descriptor {
     }
 }
 
-fn mirror(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
+fn mirror(body: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let body = body.ok_or(Error::InvalidArgument)?;
     let v = |name| {
         args.get(name)
             .and_then(Value::as_f64)
@@ -167,7 +193,8 @@ fn mirror(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
     )
 }
 
-fn through_hole(body: &Shape, args: &Value, local: bool) -> Result<Shape, Error> {
+fn through_hole(body: Option<&Shape>, args: &Value, local: bool) -> Result<Shape, Error> {
+    let body = body.ok_or(Error::InvalidArgument)?;
     let value = |k: &str| {
         args.get(k)
             .and_then(Value::as_f64)

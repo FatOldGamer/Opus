@@ -1,0 +1,41 @@
+{
+  "operation": {
+    "kind": "opus.sweep",
+    "version": 1,
+    "parent": null,
+    "owner": "opus.occt",
+    "parameters": {
+      "xx": 1,
+      "xy": 0,
+      "xz": 0,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "path": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            30
+          ]
+        ]
+      ]
+    }
+  }
+}

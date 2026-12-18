@@ -53,6 +53,42 @@ pub enum Lineage {
     Replica,
     /// Retained source and an ordered image for each further position.
     Pattern,
+    /// A source with a local sketch, path, cap pair and walls per segment.
+    Profile,
+}
+
+pub type Path = Vec<Vec<[f64; 3]>>;
+
+/// Geometry goes to the worker. Entity IDs stay with the owner.
+pub struct ProfileInput<'a> {
+    pub entities: &'a [String],
+    pub points: &'a [[f64; 2]],
+    pub path: &'a [Vec<[f64; 3]>],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Source {
+    pub entities: Vec<String>,
+    pub points: Vec<[f64; 2]>,
+}
+
+fn profile_values(profile: &Value, path: &Value) -> bool {
+    let point = |p: &Value, n| {
+        p.as_array().is_some_and(|p| {
+            p.len() == n && p.iter().all(|v| v.as_f64().is_some_and(f64::is_finite))
+        })
+    };
+    profile
+        .as_array()
+        .is_some_and(|p| (3..=256).contains(&p.len()) && p.iter().all(|v| point(v, 2)))
+        && path.as_array().is_some_and(|p| {
+            (1..=32).contains(&p.len())
+                && p.iter().all(|s| {
+                    s.as_array().is_some_and(|s| {
+                        (2..=3).contains(&s.len()) && s.iter().all(|v| point(v, 3))
+                    })
+                })
+        })
 }
 
 pub(crate) fn position_count(args: &Value) -> Option<usize> {
@@ -60,8 +96,8 @@ pub(crate) fn position_count(args: &Value) -> Option<usize> {
     ((2.0..=1024.0).contains(&n) && n.fract() == 0.).then_some(n as usize)
 }
 
-/// Version 1 of the extension interface modifies one parent body. Each
-/// argument is required, finite and expressed in mm, degrees or scalar units.
+/// A profile source starts a body, other policies modify one parent.
+/// All named scalar ports are required, in mm, degrees or scalar units.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Descriptor {
@@ -97,7 +133,9 @@ impl Descriptor {
 
     pub fn accepts(&self, args: &Value) -> bool {
         args.as_object().is_some_and(|values| {
-            self.ports.len() == values.len()
+            let profile = self.lineage == Some(Lineage::Profile);
+            self.ports.len() + if profile { 2 } else { 0 } == values.len()
+                && (!profile || profile_values(&args["profile"], &args["path"]))
                 && self.ports.keys().all(|key| {
                     values
                         .get(key)
@@ -146,11 +184,15 @@ struct Registration {
 pub struct Invocation {
     registration: Arc<Registration>,
     pub(crate) feature: String,
+    pub(crate) source: Option<Arc<Source>>,
     args: Value,
 }
 impl Invocation {
     pub(crate) fn descriptor(&self) -> &Descriptor {
         &self.registration.descriptor
+    }
+    pub fn source_id(&self) -> Option<&str> {
+        self.source.as_ref().map(|_| self.feature.as_str())
     }
     pub fn owner(&self) -> &str {
         &self.registration.owner
@@ -183,6 +225,9 @@ impl Registry {
             || !descriptor.name.split('.').all(ident)
             || (descriptor.lineage == Some(Lineage::Pattern)
                 && descriptor.ports.get("count") != Some(&Unit::Scalar))
+            || (descriptor.lineage == Some(Lineage::Profile)
+                && (descriptor.ports.contains_key("profile")
+                    || descriptor.ports.contains_key("path")))
             || descriptor.ports.keys().any(|key| !ident(key))
         {
             return Err(RegistryError::InvalidDescriptor(descriptor.name));
@@ -233,6 +278,17 @@ impl Registry {
         version: u32,
         values: BTreeMap<String, f64>,
     ) -> Result<Operation, RegistryError> {
+        self.bind_input(feature, name, version, values, None)
+    }
+
+    pub fn bind_input(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        values: BTreeMap<String, f64>,
+        input: Option<ProfileInput<'_>>,
+    ) -> Result<Operation, RegistryError> {
         let route = self.lookup(name, version)?;
         if feature.is_empty() {
             return Err(RegistryError::InvalidDescriptor(feature.into()));
@@ -248,15 +304,45 @@ impl Registry {
                 return Err(RegistryError::MissingPort(port.clone()));
             }
         }
+        let mut args = Value::Object(
+            values
+                .into_iter()
+                .map(|(k, v)| (k, Value::from(v)))
+                .collect(),
+        );
+        let source = match (route.descriptor.lineage, input) {
+            (Some(Lineage::Profile), Some(p)) => {
+                if p.entities.len() != p.points.len()
+                    || p.entities.iter().any(String::is_empty)
+                    || p.entities
+                        .iter()
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        != p.entities.len()
+                {
+                    return Err(RegistryError::InvalidDescriptor("profile".into()));
+                }
+                args["profile"] = serde_json::json!(p.points);
+                args["path"] = serde_json::json!(p.path);
+                if !route.descriptor.accepts(&args) {
+                    return Err(RegistryError::InvalidNumber("profile_or_path".into()));
+                }
+                Some(Arc::new(Source {
+                    entities: p.entities.to_vec(),
+                    points: p.points.to_vec(),
+                }))
+            }
+            (Some(Lineage::Profile), None) => {
+                return Err(RegistryError::MissingPort("path".into()));
+            }
+            (_, Some(_)) => return Err(RegistryError::UnknownPort("path".into())),
+            (_, None) => None,
+        };
         Ok(Operation::Registered(Invocation {
             registration: route.clone(),
             feature: feature.into(),
-            args: Value::Object(
-                values
-                    .into_iter()
-                    .map(|(k, v)| (k, Value::from(v)))
-                    .collect(),
-            ),
+            source,
+            args,
         }))
     }
     /// Recheck owner, schema and version after replacement of a worker.

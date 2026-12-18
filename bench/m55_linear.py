@@ -117,7 +117,7 @@ def verify_shape(row, target, first, label):
           (label, "shape", m, target))
     check(all(close(a,b) for hole, goal in zip(sorted(m["holes"]), target["holes"], strict=True)
               for a,b in zip(hole, goal, strict=True)), (label,"bore centres or radii"))
-    check(row["recomputed"] == list(range(first,3)) and row["reused"] == list(range(first)),
+    check(row["recomputed"] == list(range(first,target.get("operations",3))) and row["reused"] == list(range(first)),
           (label,"graph",row["recomputed"],row["reused"]))
     check(row["anchors"].keys() == target["anchors"].keys(), (label,"anchor names"))
     members = set()
@@ -143,6 +143,11 @@ def verify(record):
     if circular:
         from m55_circular import BINDING as circle_binding
         binding, feature = circle_binding, "circle"
+    return verify_group(record, request, binding, expected_pins(binding,feature), expected, [2,1])
+
+
+def verify_group(record, request, binding, pins, target_for, starts):
+    """Check all paired states and all widths using the supplied analytical targets."""
     check(record["dirty"] is False and record["input"] == request
           and record["seed"] == 1729 and record["abs_tolerance"] == EPS, "plan")
     one = {}
@@ -153,16 +158,16 @@ def verify(record):
         for i,(case,item) in enumerate(zip(request["cases"],batch["records"],strict=True)):
             check((item["index"],item["lane"],item["binding"]) == (i,i%width,binding),
                   ("assignment or worker operation",run,i))
-            check(item["pins"] == expected_pins(binding,feature), (run,i,"source or copy provenance"))
+            check(item["pins"] == pins, (run,i,"source or copy provenance"))
             previous = None
             for version in range(len(case["edits"])+1):
-                target = expected(case["part"],case["edits"][:version])
+                target = target_for(case["part"],case["edits"][:version])
                 label = (run,i,version)
                 if version:
                     edit = item["edits"][version-1]
                     check(edit["parameter"]==case["edits"][version-1][0], (label,"edit"))
                     fresh = verify_shape(edit["fresh"],target,0,label)
-                    actual = verify_shape(edit["incremental"],target,3-version,label)
+                    actual = verify_shape(edit["incremental"],target,starts[version-1],label)
                     check(fresh==actual, (label,"fresh vs incremental"))
                     check(previous[0]!=actual[0], (label,"stale B-rep"))
                     check(previous[1]!=actual[1], (label,"stale ports"))
@@ -221,13 +226,13 @@ def binaries(release, exe, worker):
     return {p.relative_to(ROOT).as_posix():digest(p) for p in (exe,worker,dll,local)}
 
 
-def run(args):
+def run(args, *, generate=inputs, oracle=verify, load=quantify, hashes=sources):
     check(not args.out.exists() and not git("status","--porcelain"), "new output and clean commit required")
     commit = git("rev-parse","HEAD")
     release = ROOT/"product/target/release"
     exe, worker = release/"examples/opus-linear.exe", release/"opus-kernel-worker.exe"
-    src, bins = sources(), binaries(release,exe,worker)
-    request = inputs(args.circular)
+    src, bins = hashes(), binaries(release,exe,worker)
+    request = generate(args.circular)
     payload = json.dumps(request, separators=(",",":")).encode()
     output = sp.check_output([exe], input=payload, timeout=180, cwd=ROOT,
                              env={**os.environ,"OPUS_COMPUTE_SLOTS":"8"})
@@ -235,12 +240,12 @@ def run(args):
                   worker_allocator=args.require_local, abs_tolerance=EPS,
                   sources=src, binaries=bins, input=request, batches=json.loads(output))
     check(not git("status","--porcelain") and git("rev-parse","HEAD")==commit
-          and sources()==src and binaries(release,exe,worker)==bins, "changed inputs")
+          and hashes()==src and binaries(release,exe,worker)==bins, "changed inputs")
     try:
-        record["summary"] = verify(record)
+        record["summary"] = oracle(record)
         if args.compare:
             record["cross_build"] = dict(sha256=digest(args.compare),
-                                         paired_parts=compare(record,quantify(args.compare)))
+                                         paired_parts=compare(record,load(args.compare)))
     except Exception as error:
         record["failure"] = str(error)
         raise

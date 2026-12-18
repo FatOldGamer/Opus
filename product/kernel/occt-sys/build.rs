@@ -9,6 +9,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../occt-shim/isolated.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/transport.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/topology.hxx");
+    println!("cargo:rerun-if-changed=../occt-shim/path.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/part.h");
     println!("cargo:rerun-if-changed=../occt-shim/worker.h");
     println!("cargo:rerun-if-changed=../occt-shim/worker.cpp");

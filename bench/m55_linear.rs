@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Functional linear and circular pattern probe. The client captures observations only. The Python
+//! Functional probe for registered profiles and patterns. The client captures observations only. The Python
 //! harness supplies ordinary Part inputs and checks independent expectations.
 use opus_core::Expression;
 use opus_features::{History, Part, build};
@@ -35,9 +35,15 @@ type Anchors = BTreeMap<&'static str, Vec<RefId>>;
 
 // Select once on the initial part, never by a current index or coordinates.
 // Every later solve, including a full rebuild, must resolve these same pins.
-fn select(hist: &History) -> Result<Anchors> {
+fn select(hist: &History, profile: bool) -> Result<Anchors> {
     let stage = hist.output().ok_or("missing output")?;
     let mut pins = BTreeMap::new();
+    if profile {
+        for key in ["start", "end", "start:A→B", "end:C→D"] {
+            pins.insert(key, vec![stage.pin(&RefId::from(key))?]);
+        }
+        return Ok(pins);
+    }
     let feature = hist.order().last().ok_or("missing pattern id")?;
     for key in ["bottom:A→B", "swept:A→B", "top"] {
         let mut row = vec![stage.pin(&RefId::from(key))?];
@@ -79,8 +85,9 @@ fn evaluate(case: &Case, index: usize, lane: usize) -> Result<Value> {
         return Err("unregistered operation".into());
     };
     let binding = json!({"owner":call.owner(),"name":call.name(),"version":call.version()});
+    let profile = steps.last().unwrap().1.source_entities().is_some();
     let mut current = build(&Occt, steps, None)?;
-    let pins = select(&current)?;
+    let pins = select(&current, profile)?;
     let initial = observe(&current, &pins)?;
     let mut edits = Vec::new();
     for (name, value) in &case.edits {

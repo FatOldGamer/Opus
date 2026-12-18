@@ -34,6 +34,7 @@ pub struct HistoryRecord {
 pub enum Primitive {
     Extrude,
     Revolve,
+    Profile,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

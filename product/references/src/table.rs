@@ -82,7 +82,7 @@ impl Table {
             .collect::<Vec<_>>();
         let caps = match kind {
             Primitive::Extrude => ["bottom", "top"],
-            Primitive::Revolve => ["start", "end"],
+            Primitive::Revolve | Primitive::Profile => ["start", "end"],
         };
         for (i, key) in caps.iter().enumerate() {
             merge(
@@ -144,6 +144,16 @@ impl Table {
             }
         }
         Some(Self(names))
+    }
+
+    /// Registered roots retain the declared provider/version even after edits.
+    pub fn set_registration(&mut self, registration: super::Derivation) {
+        for port in self.0.values_mut() {
+            for source in &mut port.provenance {
+                source.feature.clone_from(&registration.feature);
+                source.lineage.push(registration.clone());
+            }
+        }
     }
 
     pub fn set_source(&mut self, id: &str) {
