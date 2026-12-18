@@ -72,6 +72,14 @@ struct PathSpan {
 }
 
 unsafe extern "C" {
+    fn opus_shell(
+        body: *const c_void,
+        openings: *const Member,
+        count: usize,
+        thickness: f64,
+        outward: i32,
+        out: *mut *mut c_void,
+    ) -> i32;
     fn opus_loft(xyz: *const [f64; 3], count: usize, n: usize, out: *mut *mut c_void) -> i32;
     fn opus_path_sweep(
         p: *const [f64; 2],
@@ -396,6 +404,24 @@ impl Shape {
             )
         })
     }
+    /// Remove selected faces and offset the other faces by the requested amount.
+    pub fn shell(&self, openings: &[Member], thickness: f64, outward: bool) -> Result<Self, Error> {
+        if !(1..=256).contains(&openings.len()) || !thickness.is_finite() || thickness <= 0. {
+            return Err(Error::InvalidArgument);
+        }
+        // SAFETY: this synchronous call borrows a live shape and the exact
+        // number of contiguous size_t pairs. The returned shape is owned.
+        shape(|out| unsafe {
+            opus_shell(
+                self.0.as_ptr(),
+                openings.as_ptr(),
+                openings.len(),
+                thickness,
+                i32::from(outward),
+                out,
+            )
+        })
+    }
     pub fn finish(&self, size: f64, chamfer: bool, member: Member) -> Result<Self, Error> {
         // SAFETY: the native operation copies the input and transfers a fresh result.
         shape(|out| unsafe {
@@ -464,6 +490,98 @@ impl Shape {
             solids: m.solids,
             holes,
         })
+    }
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    fn block() -> Shape {
+        Shape::sweep(&[[0., 0.], [40., 0.], [40., 24.], [0., 24.]], 10., false).unwrap()
+    }
+
+    #[test]
+    fn shell_both_directions_keep_skin_distinct_from_generated_faces() {
+        let parent = block();
+        let data = parent.brep().unwrap();
+        let t = parent.topology().unwrap();
+        let [bottom, top] = t.ends[0].map(Option::unwrap);
+        for (outward, volume, z, sign) in [(false, 3840., 2., -1.), (true, 5184., -2., 1.)] {
+            let body = parent.shell(&[top], 2., outward).unwrap();
+            let m = body.measure().unwrap();
+            assert!(m.valid && (m.volume - volume).abs() < 1e-7);
+            assert_eq!((m.faces, m.edges, m.solids), (11, 24, 1));
+            let result = body.topology().unwrap();
+            assert_eq!(
+                result.history[top[0]],
+                Change {
+                    deleted: true,
+                    ..Default::default()
+                }
+            );
+            let skin = &result.history[bottom[0]];
+            assert!(!skin.deleted && skin.modified.is_empty());
+            assert_eq!(skin.generated.len(), 1);
+            let kept = skin.retained.unwrap();
+            let image = skin.generated[0];
+            assert_eq!(body.plane(kept).unwrap()[1][2], sign);
+            assert_eq!(body.plane(image).unwrap()[1][2], -sign);
+            assert!((body.witness(image).unwrap()[4] - z).abs() < 1e-7);
+            assert_eq!(parent.brep().unwrap(), data);
+        }
+        let front = t.walls[0][0];
+        let two = parent.shell(&[front, top], 2., false).unwrap();
+        assert!((two.measure().unwrap().volume - 3264.).abs() < 1e-7);
+        let reversed = parent.shell(&[top, front], 2., false).unwrap();
+        assert_eq!(two.brep().unwrap(), reversed.brep().unwrap());
+        assert_eq!(two.topology().unwrap(), reversed.topology().unwrap());
+    }
+
+    #[test]
+    fn shell_rejects_bad_selection_collapse_and_cancellation_without_mutating_input() {
+        let parent = block();
+        let data = parent.brep().unwrap();
+        let t = parent.topology().unwrap();
+        let top = t.ends[0][1].unwrap();
+        let all: Vec<_> = t
+            .kinds
+            .iter()
+            .enumerate()
+            .filter(|(_, kind)| **kind == 4)
+            .map(|(i, _)| [i, 0])
+            .collect();
+        for bad in [
+            vec![],
+            vec![[0, 0]],
+            vec![t.ends[1][1].unwrap()],
+            vec![top, top],
+            vec![[top[0], 3]],
+            vec![top; 257],
+            all,
+        ] {
+            assert!(matches!(
+                parent.shell(&bad, 2., false),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        for thickness in [0., -2., 10., 13., f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                parent.shell(&[top], thickness, false),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        let stop = AtomicBool::new(true);
+        assert!(with_cancel(&stop, || parent.shell(&[top], 2., false)).is_err());
+        assert_eq!(data, parent.brep().unwrap());
+        assert!(
+            parent
+                .shell(&[top], 2., false)
+                .unwrap()
+                .measure()
+                .unwrap()
+                .valid
+        );
     }
 }
 

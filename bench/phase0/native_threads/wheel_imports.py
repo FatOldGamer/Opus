@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 
 TOOLKITS = ('TKernel', 'TKMath', 'TKG2d', 'TKG3d', 'TKGeomBase', 'TKBRep',
-            'TKGeomAlgo', 'TKTopAlgo', 'TKPrim', 'TKBO', 'TKBool', 'TKFillet')
+            'TKGeomAlgo', 'TKTopAlgo', 'TKPrim', 'TKBO', 'TKBool', 'TKFillet', 'TKOffset')
 _EXECUTABLE = 0x20000000
 _DATA = 0x000000C0  # initialized or uninitialized data
 _SYMBOL = re.compile(r'[A-Za-z0-9_?$@]+')

@@ -1,0 +1,33 @@
+{
+  "source": {
+    "id": "stock",
+    "profile": [
+      [
+        0,
+        0
+      ],
+      [
+        24,
+        0
+      ],
+      [
+        0,
+        18
+      ]
+    ],
+    "height": 12
+  },
+  "operation": {
+    "owner": "opus.occt",
+    "kind": "opus.shell",
+    "version": 1,
+    "parent": "stock",
+    "parameters": {
+      "thickness": 1.5,
+      "outward": 0,
+      "openings": [
+        "top"
+      ]
+    }
+  }
+}

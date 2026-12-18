@@ -14,6 +14,7 @@ pub use transport::FrozenBody;
 #[derive(Debug)]
 pub enum KernelError {
     InvalidDimensions,
+    Refused(Box<registry::Refusal>),
     CopyFailed(u32),
     OperationFailed,
     AllocationFailed,
@@ -126,6 +127,13 @@ fn rejects_broken_profile_mappings() {
 /// Opaque body used by the two OCCT routes.
 pub struct Body(Shape, Table);
 
+/// Indices are only valid on this body. Persist the pinned inputs, never the preview.
+#[derive(Debug)]
+pub struct OpeningPreview {
+    pub removed: Vec<usize>,
+    pub skin: Vec<usize>,
+}
+
 impl ReferenceBody for Body {
     fn identify_source(&mut self, id: &str) {
         Body::identify_source(self, id);
@@ -224,6 +232,45 @@ impl Body {
     }
     pub fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
         self.1.pin(id).map_err(KernelError::Reference)
+    }
+    fn opening_members(&self, call: &registry::Invocation) -> Result<Vec<Member>, KernelError> {
+        if call.openings().is_empty() {
+            return Err(KernelError::InvalidDimensions);
+        }
+        let mut chosen = std::collections::BTreeSet::new();
+        call.openings()
+            .iter()
+            .map(|id| {
+                let m = self.1.face(id).map_err(KernelError::Reference)?;
+                if !chosen.insert(m[0]) {
+                    return Err(call.refused());
+                }
+                Ok(m)
+            })
+            .collect()
+    }
+
+    pub fn preview_openings(
+        &self,
+        call: &registry::Invocation,
+    ) -> Result<OpeningPreview, KernelError> {
+        let removed: Vec<_> = self
+            .opening_members(call)?
+            .into_iter()
+            .map(|m| m[0])
+            .collect();
+        let skin = self
+            .0
+            .topology()?
+            .kinds
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &kind)| (kind == 4 && !removed.contains(&i)).then_some(i))
+            .collect::<Vec<_>>();
+        if skin.is_empty() {
+            return Err(call.refused());
+        }
+        Ok(OpeningPreview { removed, skin })
     }
     fn sweep(
         shape: Shape,
@@ -356,6 +403,13 @@ impl KernelError {
 }
 impl std::fmt::Display for KernelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::Refused(details) = self {
+            return write!(
+                f,
+                "{} {} {}",
+                details.code, details.feature_id, details.parameters
+            );
+        }
         if let Self::CopyFailed(i) = self {
             return write!(f, "feature.pattern.copy_failed position={i}");
         }
@@ -475,7 +529,29 @@ impl Kernel for Occt {
                 if parent.is_none() != req.descriptor().is_root() {
                     return Err(KernelError::InvalidDimensions);
                 }
-                let shape = Shape::registered(parent.map(|b| &b.0), req)?;
+                // Resolve pinned face IDs on this exact revision, before dispatch.
+                // A worker replay retains the same parent recipe and local indices.
+                let openings = if policy == Some(registry::Lineage::Openings) {
+                    if req.args()["thickness"].as_f64().is_none_or(|t| t <= 0.) {
+                        return Err(req.refused());
+                    }
+                    body()?.opening_members(req)?
+                } else {
+                    Vec::new()
+                };
+                let shape =
+                    Shape::registered(parent.map(|b| &b.0), req, &openings).map_err(|error| {
+                        if !openings.is_empty()
+                            && matches!(
+                                error,
+                                KernelError::InvalidDimensions | KernelError::OperationFailed
+                            )
+                        {
+                            req.refused()
+                        } else {
+                            error
+                        }
+                    })?;
                 let origin = || Derivation {
                     feature: req.feature.clone(),
                     operation: req.name().into(),
@@ -512,7 +588,11 @@ impl Kernel for Occt {
                         Ok(root)
                     }
                     None => body()?.follow(shape),
-                    Some(policy @ (registry::Lineage::Replica | registry::Lineage::Pattern)) => {
+                    Some(
+                        policy @ (registry::Lineage::Replica
+                        | registry::Lineage::Pattern
+                        | registry::Lineage::Openings),
+                    ) => {
                         let b = body()?;
                         let raw = shape.topology()?;
                         let change = |i: usize| {
@@ -526,7 +606,9 @@ impl Kernel for Occt {
                         };
                         let matches_kind =
                             |i: usize, edge| raw.kinds.get(i) == Some(if edge { &6 } else { &4 });
-                        let table = if policy == registry::Lineage::Replica {
+                        let table = if policy == registry::Lineage::Openings {
+                            b.1.open_skin(origin(), &openings, change, matches_kind)
+                        } else if policy == registry::Lineage::Replica {
                             b.1.replicate(origin(), change, matches_kind)
                         } else {
                             let count = registry::position_count(req.args())

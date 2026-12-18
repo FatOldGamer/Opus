@@ -1,7 +1,7 @@
 //! An operation belongs to exactly one worker. The catalogue is a value,
 //! never a mutable process-global callback table. Only validated, bound
 //! invocations may become graph keys.
-use crate::{KernelError, Operation, budget, remote};
+use crate::{KernelError, Operation, RefId, budget, remote};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, btree_map::Entry};
@@ -57,6 +57,8 @@ pub enum Lineage {
     Profile,
     /// Ordered, explicitly paired contours. Their IDs stay in the document owner.
     Sections,
+    /// Remove selected faces, retaining the original skin and deriving a second skin.
+    Openings,
 }
 
 pub type Path = Vec<Vec<[f64; 3]>>;
@@ -77,9 +79,10 @@ pub struct SectionInput {
     pub links: Vec<[String; 2]>,
 }
 
-enum RootInput<'a> {
+enum StructuredInput<'a> {
     Path(ProfileInput<'a>),
     Sections(Vec<SectionInput>),
+    Openings(Vec<RefId>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -236,7 +239,21 @@ impl Descriptor {
             let extra = match self.lineage {
                 Some(Lineage::Profile) if profile_values(&args["profile"], &args["path"]) => 2,
                 Some(Lineage::Sections) if sections_values(&args["sections"]) => 1,
-                Some(Lineage::Sections | Lineage::Profile) => return false,
+                Some(Lineage::Openings)
+                    if args["openings"].as_array().is_some_and(|faces| {
+                        (1..=256).contains(&faces.len())
+                            && faces.iter().all(|member| {
+                                member.as_array().is_some_and(|pair| {
+                                    pair.len() == 2
+                                        && pair[0].as_u64().is_some_and(|id| id > 0)
+                                        && pair[1].as_u64().is_some_and(|dir| dir <= 1)
+                                })
+                            })
+                    }) =>
+                {
+                    1
+                }
+                Some(Lineage::Sections | Lineage::Profile | Lineage::Openings) => return false,
                 _ => 0,
             };
             self.ports.len() + extra == values.len()
@@ -289,14 +306,56 @@ pub struct Invocation {
     registration: Arc<Registration>,
     pub(crate) feature: String,
     pub(crate) source: Option<Arc<Source>>,
+    openings: Vec<RefId>,
     args: Value,
 }
+
+#[derive(Debug, Serialize)]
+pub struct Refusal {
+    pub code: String,
+    pub feature_id: String,
+    pub parameters: Value,
+}
+
+impl Refusal {
+    pub fn message_nl(&self) -> String {
+        if self.code == "feature.shell.refused"
+            && let Some(number) = self.parameters["thickness_mm"].as_f64()
+        {
+            let t = number.to_string().replace('.', ",");
+            return format!(
+                "Uithollen met een wand van {t} mm is niet gelukt. Controleer de openingen en de wanddikte. Het model is ongewijzigd."
+            );
+        }
+        format!(
+            "Bewerking {} is geweigerd. Het model is ongewijzigd.",
+            self.feature_id
+        )
+    }
+}
+
 impl Invocation {
+    pub fn openings(&self) -> &[RefId] {
+        &self.openings
+    }
+
+    pub(crate) fn refused(&self) -> KernelError {
+        let name = self.name().strip_prefix("opus.").unwrap_or(self.name());
+        KernelError::Refused(Box::new(Refusal {
+            code: format!("feature.{name}.refused"),
+            feature_id: self.feature.clone(),
+            parameters: serde_json::json!({
+                "thickness_mm":self.args["thickness"],
+                "side":if self.args["outward"].as_f64()==Some(1.) {"outward"}else{"inward"},
+                "open_faces":self.openings.iter().map(RefId::name).collect::<Vec<_>>(),
+            }),
+        }))
+    }
     pub(crate) fn descriptor(&self) -> &Descriptor {
         &self.registration.descriptor
     }
     pub fn source_id(&self) -> Option<&str> {
-        self.source.as_ref().map(|_| self.feature.as_str())
+        (self.source.is_some() || !self.openings.is_empty()).then_some(self.feature.as_str())
     }
     pub fn owner(&self) -> &str {
         &self.registration.owner
@@ -348,6 +407,11 @@ impl Registry {
                     || descriptor.ports.contains_key("path")))
             || (descriptor.lineage == Some(Lineage::Sections)
                 && descriptor.ports.contains_key("sections"))
+            || (descriptor.lineage == Some(Lineage::Openings)
+                && (descriptor.ports.contains_key("openings")
+                    || descriptor.ports.contains_key("open_faces")
+                    || descriptor.ports.get("thickness") != Some(&Unit::Length)
+                    || descriptor.ports.get("outward") != Some(&Unit::Scalar)))
             || descriptor.ports.keys().any(|key| !ident(key))
         {
             return Err(RegistryError::InvalidDescriptor(descriptor.name));
@@ -409,7 +473,13 @@ impl Registry {
         values: BTreeMap<String, f64>,
         input: Option<ProfileInput<'_>>,
     ) -> Result<Operation, RegistryError> {
-        self.bind_root(feature, name, version, values, input.map(RootInput::Path))
+        self.bind_structured(
+            feature,
+            name,
+            version,
+            values,
+            input.map(StructuredInput::Path),
+        )
     }
 
     pub fn bind_sections(
@@ -420,22 +490,39 @@ impl Registry {
         values: BTreeMap<String, f64>,
         sections: Vec<SectionInput>,
     ) -> Result<Operation, RegistryError> {
-        self.bind_root(
+        self.bind_structured(
             feature,
             name,
             version,
             values,
-            Some(RootInput::Sections(sections)),
+            Some(StructuredInput::Sections(sections)),
         )
     }
 
-    fn bind_root(
+    pub fn bind_openings(
         &self,
         feature: &str,
         name: &str,
         version: u32,
         values: BTreeMap<String, f64>,
-        input: Option<RootInput<'_>>,
+        openings: Vec<RefId>,
+    ) -> Result<Operation, RegistryError> {
+        self.bind_structured(
+            feature,
+            name,
+            version,
+            values,
+            Some(StructuredInput::Openings(openings)),
+        )
+    }
+
+    fn bind_structured(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        values: BTreeMap<String, f64>,
+        input: Option<StructuredInput<'_>>,
     ) -> Result<Operation, RegistryError> {
         let route = self.lookup(name, version)?;
         if feature.is_empty() {
@@ -458,8 +545,25 @@ impl Registry {
                 .map(|(k, v)| (k, Value::from(v)))
                 .collect(),
         );
+        let mut openings = Vec::new();
         let source = match (route.descriptor.lineage, input) {
-            (Some(Lineage::Sections), Some(RootInput::Sections(rows))) => {
+            (Some(Lineage::Openings), Some(StructuredInput::Openings(faces))) => {
+                if !(1..=256).contains(&faces.len()) {
+                    return Err(RegistryError::InvalidDescriptor("open_faces".into()));
+                }
+                if !matches!(args["outward"].as_f64(), Some(0. | 1.)) {
+                    return Err(RegistryError::InvalidNumber("outward".into()));
+                }
+                openings = faces;
+                None
+            }
+            (Some(Lineage::Openings), None) => {
+                return Err(RegistryError::MissingPort("open_faces".into()));
+            }
+            (_, Some(StructuredInput::Openings(_))) => {
+                return Err(RegistryError::UnknownPort("open_faces".into()));
+            }
+            (Some(Lineage::Sections), Some(StructuredInput::Sections(rows))) => {
                 let source = paired_sections(rows, &mut args)?;
                 if !route.descriptor.accepts(&args) {
                     return Err(RegistryError::InvalidNumber("sections".into()));
@@ -469,10 +573,10 @@ impl Registry {
             (Some(Lineage::Sections), None) => {
                 return Err(RegistryError::MissingPort("sections".into()));
             }
-            (_, Some(RootInput::Sections(_))) => {
+            (_, Some(StructuredInput::Sections(_))) => {
                 return Err(RegistryError::UnknownPort("sections".into()));
             }
-            (Some(Lineage::Profile), Some(RootInput::Path(p))) => {
+            (Some(Lineage::Profile), Some(StructuredInput::Path(p))) => {
                 if p.entities.len() != p.points.len()
                     || p.entities.iter().any(String::is_empty)
                     || p.entities
@@ -504,6 +608,7 @@ impl Registry {
             registration: route.clone(),
             feature: feature.into(),
             source,
+            openings,
             args,
         }))
     }

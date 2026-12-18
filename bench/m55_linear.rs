@@ -35,9 +35,21 @@ type Anchors = BTreeMap<&'static str, Vec<RefId>>;
 
 // Select once on the initial part, never by a current index or coordinates.
 // Every later solve, including a full rebuild, must resolve these same pins.
-fn select(hist: &History, profile: bool) -> Result<Anchors> {
+fn select(hist: &History, profile: bool, openings: bool) -> Result<Anchors> {
     let stage = hist.output().ok_or("missing output")?;
     let mut pins = BTreeMap::new();
+    if openings {
+        for key in ["bottom", "swept:A→B"] {
+            pins.insert(
+                key,
+                vec![
+                    stage.pin(&RefId::from(key))?,
+                    stage.pin(&RefId::derived("wall", key))?,
+                ],
+            );
+        }
+        return Ok(pins);
+    }
     if profile {
         for key in ["start", "end", "start:A→B", "end:C→D"] {
             pins.insert(key, vec![stage.pin(&RefId::from(key))?]);
@@ -86,8 +98,9 @@ fn evaluate(case: &Case, index: usize, lane: usize) -> Result<Value> {
     };
     let binding = json!({"owner":call.owner(),"name":call.name(),"version":call.version()});
     let profile = steps.last().unwrap().1.source_entities().is_some();
+    let openings = !call.openings().is_empty();
     let mut current = build(&Occt, steps, None)?;
-    let pins = select(&current, profile)?;
+    let pins = select(&current, profile, openings)?;
     let initial = observe(&current, &pins)?;
     let mut edits = Vec::new();
     for (name, value) in &case.edits {

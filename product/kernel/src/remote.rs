@@ -719,13 +719,21 @@ impl Shape {
             different_from: None,
         })
     }
-    pub fn registered(parent: Option<&Self>, req: &Invocation) -> Result<Self, KernelError> {
+    pub fn registered(
+        parent: Option<&Self>,
+        req: &Invocation,
+        openings: &[Member],
+    ) -> Result<Self, KernelError> {
+        let mut args = req.args().clone();
+        if !openings.is_empty() {
+            args["openings"] = serde_json::json!(openings);
+        }
         Self::build(
             parent,
             Task::Registered(
                 req.owner().into(),
                 req.descriptor().clone(),
-                req.args().clone(),
+                args,
                 Occt::local_cut_enabled(),
             ),
         )
@@ -1134,6 +1142,29 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
     let restored = Body::thaw(&frozen).unwrap();
     assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     assert_eq!(restored.ports().unwrap(), ports);
+    let hollow = crate::registry::available()
+        .unwrap()
+        .bind_openings(
+            "wall",
+            "opus.shell",
+            1,
+            [("thickness".into(), 1.), ("outward".into(), 0.)].into(),
+            vec![restored.pin(&crate::RefId::from("top")).unwrap()],
+        )
+        .unwrap();
+    let opened = Occt.apply(Some(&restored), &hollow).unwrap();
+    let proof = (Occt.serialize(&opened).unwrap(), opened.ports().unwrap());
+    KILL_ON_SEND.set(true);
+    assert!(matches!(
+        Occt.serialize(&opened),
+        Err(KernelError::WorkerExited(_))
+    ));
+    assert_eq!(
+        (Occt.serialize(&opened).unwrap(), opened.ports().unwrap()),
+        proof
+    );
+    assert!(Occt.measure(&opened).unwrap().valid);
+    assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     // Recover a registered replica from the recipe, including all named ports.
     let mirror = crate::registry::available()
         .unwrap()

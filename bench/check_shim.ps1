@@ -24,7 +24,7 @@ if ($Mode -eq 'Tidy') {
     return
 }
 
-$toolkits='TKFillet','TKBool','TKBO','TKPrim','TKTopAlgo','TKGeomAlgo',
+$toolkits='TKOffset','TKFillet','TKBool','TKBO','TKPrim','TKTopAlgo','TKGeomAlgo',
     'TKBRep','TKGeomBase','TKG3d','TKG2d','TKMath','TKernel'
 $libs=$toolkits | ForEach-Object {Join-Path $sdk "lib/$_.lib"}
 $wheel=python -c "import sysconfig; from pathlib import Path; print(Path(sysconfig.get_paths()['purelib'])/'cadquery_ocp_novtk.libs')"

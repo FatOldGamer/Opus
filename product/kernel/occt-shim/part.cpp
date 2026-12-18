@@ -98,6 +98,7 @@ void bytes(const void *src, size_t count, OpusBytes *out) {
 #include "topology.hxx"
 #include "path.hxx"
 #include "loft.hxx"
+#include "hollow.hxx"
 
 static int sweep_in(const OpusPoint *p, size_t n, double amount, int revolve, const double *frame,
                     OpusShape **out) {

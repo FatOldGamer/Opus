@@ -86,6 +86,7 @@ struct Feature {
     anchor: Option<String>,
     path: Option<Vec<Vec<[Expression; 3]>>>,
     sections: Option<Vec<Section>>,
+    open_faces: Option<Vec<RefId>>,
     #[serde(default)]
     suppressed: bool,
 }
@@ -220,6 +221,15 @@ impl Part {
                         return Err("feature.duplicate_port".into());
                     }
                 }
+                if let Some(openings) = &f.open_faces {
+                    if f.path.is_some() || f.sections.is_some() {
+                        return Err("feature.conflicting_inputs".into());
+                    }
+                    let op =
+                        index.bind_openings(&f.id, &f.kind, version, args, openings.clone())?;
+                    steps.push((f.id.clone(), op));
+                    continue;
+                }
                 if let Some(sections) = &f.sections {
                     if f.path.is_some() || !(2..=32).contains(&sections.len()) {
                         return Err("feature.invalid_sections".into());
@@ -269,6 +279,9 @@ impl Part {
             }
             if f.sections.is_some() {
                 return Err("feature.unknown_port sections".into());
+            }
+            if f.open_faces.is_some() {
+                return Err("feature.unknown_port open_faces".into());
             }
             if version != 1 {
                 return Err(

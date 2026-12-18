@@ -53,6 +53,8 @@ Kies één lichaam, de te openen vlakken, de wandzijde en de positieve wanddikte
 
 Bij weigering verschijnt `feature.shell.refused` met de gevraagde dikte en de gekozen openingen. “Uithollen met een wand van 2 mm is niet gelukt. Controleer de openingen en de wanddikte. Het model is ongewijzigd.”
 
+De [registratie en voorvertoning](OPW2.md#uithollen) bewaren de gekozen bronvlakken. Het [contract](../contracts/featurelaag1/shell/contract.md) toetst de wandmaten, beide richtingen, de herkomst en weigeringen.
+
 ### Lossing
 
 Kies de te kantelen vlakken, één neutrale lijn of één neutraal vlak, de trekrichting en de getekende hoek. De voorvertoning laat zien aan welke zijde materiaal verdwijnt. De neutrale doorsnede blijft liggen. Een verticale wand die vanaf de onderrand 2° naar binnen kantelt, verschuift op 10 mm hoogte naar binnen over 10 × tan(2°) mm.

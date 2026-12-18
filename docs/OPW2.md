@@ -252,3 +252,21 @@ Een document bevat bijvoorbeeld onderstaande bewerking. De lijst `profile` van h
 2. De [voorvertoning](../product/kernel/src/registry.rs) via `Invocation::connectors()` levert de paren XYZ-eindpunten in volgorde van overgang en profielpunt, vóór de geometrische opbouw. In OPW2 bevat het argumentobject één veld `sections`, een tabel met per rij de geordende XYZ-punten in mm. De koppelingen liggen daarmee vast per kolom. Lengten, eenheden en bronnen blijven in het document.
 3. De [opbouw](../product/kernel/occt-shim/loft.hxx) vereist 2 tot 32 eenvoudige gesloten veelhoeken in evenwijdige XY-vlakken met oplopende Z. Elk profiel heeft hetzelfde aantal punten (3 tot 256), tegen de klok in gezien vanaf +Z, zonder herhaald eindpunt. Overeenkomende punten worden recht verbonden. Voor scheve zijden gebruikt de werker een bilineair oppervlak. Opeenvolgende mantelvlakken delen de grensrand zonder intern afsluitvlak. Vastgestelde degeneratie en zelfdoorsnijding geven `Invalid` zonder bruikbaar lichaam.
 4. De namen `start`, `end`, `start:A→B`, `end:A→B` en `swept:A→B` gebruiken de eerste omloop als naamruimte. De laatste eindrand in dit voorbeeld bewaart de werkelijke bron `tip` met E en F. De mantel bewaart alle verbonden bronsegmenten. Wie alleen de laatste bron vervangt, maakt de opgeslagen verwijzing naar de eindrand ongeldig, zelfs als de B-rep gelijk blijft. Een meervoudige mantel is dubbelzinnig voor een enkelvoudige selectie. De [documentproef](../product/cli/tests/loft.rs) controleert dit naast opslag, vervolgwerk en publicatie.
+
+## Uithollen
+
+De [registratie](../product/kernel/src/remote/providers.rs) van `opus.shell` versie 1 door `opus.occt` vraagt één ouderlichaam en gebruikt `lineage: openings`. Het document bewaart per opening de vastgelegde bron. Hier is T een lengte en verwijst `block` naar de voorgaande extrusie.
+
+```json
+{
+  "id":"F2","kind":"opus.shell","operation_version":1,
+  "values":[["thickness","T"],["outward",0]],
+  "open_faces":[{"name":"top","expected":{"feature":"block","operation":"extrude",
+                 "role":"cap_top","entities":["A","B","C","D"]}}]
+}
+```
+
+1. `Body::preview_openings` verdeelt de vlakken van deze specifieke bron in te verwijderen vlakken en te behouden huid. De aanroeper kan die vóór bevestiging tonen. Een losse naam, dubbele selectie, dubbelzinnige binding of gewijzigde herkomst blokkeert de bewerking. Alleen de vastgelegde selectie hoort in het document.
+2. De werker krijgt in `openings` per vlak een paar van index en oriëntatie op de meegeleverde vorm. `thickness` is de gevraagde positieve lengte in mm en `outward` is 0 voor binnen of 1 voor buiten. De [kern](../product/kernel/occt-shim/hollow.hxx) werkt op een kopie en gebruikt scherpe aansluitingen. Versie 1 ondersteunt 1 tot 256 openingsvlakken en één constante dikte boven de OCCT-precisie. De werker eist één gesloten geldig resultaat en controleerbare huidrelaties. Een onoplosbare aansluiting leidt tot weigering. Er is geen tweede poging met een dunnere wand.
+3. De [vlaktabel](../product/references/src/table.rs) onderscheidt de oorspronkelijke huid van de nieuwe wand. De geopende bovenzijde vervalt. De nieuwe rand van de opening krijgt die verwijzing niet. De offset van de bodem is bereikbaar via `RefId::derived("F2","bottom")`. De richting van een huidvlak volgt het resultaat, ook bij buitenwaarts uithollen. Voor nieuwe randen wordt geen blijvende naam toegekend.
+4. Bij geometrische weigering ontvangt de aanroeper `feature.shell.refused`, de feature-ID en de parameters `open_faces`, `side` en `thickness_mm`. Lichaam en revisie horen bij de aanvraag. De [documenttest](../product/cli/tests/shell.rs) onderscheidt de weigering van een verouderde bron, annulering en verouderde publicatie. Werkerverlies houdt zijn eigen foutcode.

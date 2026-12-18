@@ -1,0 +1,209 @@
+{
+  "schema": "opus.feature.refusal.examples.v1",
+  "kind": "specification_examples",
+  "independent_cases": true,
+  "document": {
+    "revision": 7,
+    "body_id": "B1",
+    "source_feature": "Extrude1",
+    "profile_xy_mm": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        40,
+        0
+      ],
+      "C": [
+        40,
+        24
+      ],
+      "D": [
+        0,
+        24
+      ]
+    },
+    "order": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "height_mm": 10,
+    "volume_mm3": 9600,
+    "references": {
+      "top": {
+        "feature": "Extrude1",
+        "operation": "extrude",
+        "role": "cap_top",
+        "entities": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ]
+      },
+      "swept:A→B": {
+        "feature": "Extrude1",
+        "operation": "extrude",
+        "role": "swept",
+        "entities": [
+          "A",
+          "B"
+        ]
+      },
+      "front_bottom": {
+        "feature": "Extrude1",
+        "operation": "extrude",
+        "role": "bottom",
+        "entities": [
+          "A",
+          "B"
+        ]
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "refusal.shell",
+      "request": {
+        "base_revision": 7,
+        "body_id": "B1",
+        "feature_id": "F2",
+        "command": "shell",
+        "parameters": {
+          "open_faces": [
+            "top"
+          ],
+          "side": "inward",
+          "thickness_mm": 2
+        }
+      },
+      "given_worker_outcome": "operation_refused",
+      "expect": {
+        "status": "refused",
+        "code": "feature.shell.refused",
+        "body_id": "B1",
+        "feature_id": "F2",
+        "parameters": {
+          "open_faces": [
+            "top"
+          ],
+          "side": "inward",
+          "thickness_mm": 2
+        },
+        "revision": 7,
+        "volume_mm3": 9600,
+        "unchanged": [
+          "document",
+          "expressions",
+          "geometry",
+          "provenance",
+          "references",
+          "undo_history",
+          "redo_history"
+        ],
+        "published": false,
+        "worker_attempts": 1
+      },
+      "example_message_nl": "Uithollen met een wand van 2 mm is niet gelukt. Controleer de openingen en de wanddikte. Het model is ongewijzigd."
+    },
+    {
+      "id": "refusal.draft",
+      "request": {
+        "base_revision": 7,
+        "body_id": "B1",
+        "feature_id": "F2",
+        "command": "draft",
+        "parameters": {
+          "faces": [
+            "swept:A→B"
+          ],
+          "neutral_edge": "front_bottom",
+          "pull_direction": [
+            0,
+            0,
+            1
+          ],
+          "angle_deg": 2,
+          "side": "inward"
+        }
+      },
+      "given_worker_outcome": "operation_refused",
+      "expect": {
+        "status": "refused",
+        "code": "feature.draft.refused",
+        "body_id": "B1",
+        "feature_id": "F2",
+        "parameters": {
+          "faces": [
+            "swept:A→B"
+          ],
+          "neutral_edge": "front_bottom",
+          "pull_direction": [
+            0,
+            0,
+            1
+          ],
+          "angle_deg": 2,
+          "side": "inward"
+        },
+        "revision": 7,
+        "volume_mm3": 9600,
+        "unchanged": [
+          "document",
+          "expressions",
+          "geometry",
+          "provenance",
+          "references",
+          "undo_history",
+          "redo_history"
+        ],
+        "published": false,
+        "worker_attempts": 1
+      },
+      "example_message_nl": "De gekozen wand kon niet 2° naar binnen kantelen. Controleer de vaste rand en de trekrichting. Het model is ongewijzigd."
+    },
+    {
+      "id": "refusal.offset",
+      "request": {
+        "base_revision": 7,
+        "body_id": "B1",
+        "feature_id": "F2",
+        "command": "offset",
+        "parameters": {
+          "signed_distance_mm": 1,
+          "side": "outward",
+          "transition": "round"
+        }
+      },
+      "given_worker_outcome": "operation_refused",
+      "expect": {
+        "status": "refused",
+        "code": "feature.offset.refused",
+        "body_id": "B1",
+        "feature_id": "F2",
+        "parameters": {
+          "signed_distance_mm": 1,
+          "side": "outward",
+          "transition": "round"
+        },
+        "revision": 7,
+        "volume_mm3": 9600,
+        "unchanged": [
+          "document",
+          "expressions",
+          "geometry",
+          "provenance",
+          "references",
+          "undo_history",
+          "redo_history"
+        ],
+        "published": false,
+        "worker_attempts": 1
+      },
+      "example_message_nl": "De buitenkant kon niet 1 mm worden verplaatst. Controleer de afstand en de overgangen. Het model is ongewijzigd."
+    }
+  ]
+}

@@ -37,6 +37,7 @@ impl Providers {
             (circular_descriptor(), circular as Handler),
             (sweep_descriptor(), sweep as Handler),
             (loft_descriptor(), loft as Handler),
+            (shell_descriptor(), shell as Handler),
         ])
     }
 
@@ -62,6 +63,37 @@ impl Providers {
             .copied()
             .ok_or(Error::InvalidArgument)
     }
+}
+
+fn shell_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.shell".into(),
+        version: 1,
+        ports: [
+            ("thickness".into(), Unit::Length),
+            ("outward".into(), Unit::Scalar),
+        ]
+        .into(),
+        lineage: Some(Lineage::Openings),
+    }
+}
+
+fn shell(parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let openings: Vec<[usize; 2]> =
+        serde_json::from_value(args["openings"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let thickness = args["thickness"]
+        .as_f64()
+        .filter(|x| *x > 0.)
+        .ok_or(Error::InvalidArgument)?;
+    let outward = match args["outward"].as_f64() {
+        Some(0.) => false,
+        Some(1.) => true,
+        _ => return Err(Error::InvalidArgument),
+    };
+    parent
+        .ok_or(Error::InvalidArgument)?
+        .shell(&openings, thickness, outward)
 }
 
 fn loft_descriptor() -> Descriptor {

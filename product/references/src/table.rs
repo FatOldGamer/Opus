@@ -238,6 +238,97 @@ impl Table {
         Some(Self(next))
     }
 
+    /// Generated wall faces have their own names. Neither a new rim nor the
+    /// offset skin can inherit the identity of an opening. The retained face
+    /// may have been reversed, so take its orientation from the result.
+    pub fn open_skin<'a>(
+        &self,
+        origin: super::Derivation,
+        openings: &[Member],
+        mut change: impl FnMut(usize) -> Option<Change<'a>>,
+        mut is_kind: impl FnMut(usize, bool) -> bool,
+    ) -> Option<Self> {
+        let mut next = NamedPorts::new();
+        let mut claims = BTreeMap::new();
+        let removed: BTreeSet<_> = openings.iter().map(|m| m[0]).collect();
+        if removed.is_empty() || removed.len() != openings.len() {
+            return None;
+        }
+        for (key, old) in &self.0 {
+            let edge = old.provenance.first()?.role.is_edge();
+            let mut original = NamedPort {
+                indices: vec![],
+                witness: vec![],
+                history: vec![],
+                provenance: old.provenance.clone(),
+                status: Status::Missing,
+            };
+            let mut derived = original.clone();
+            for &[id, _] in &old.indices {
+                let h = change(id)?;
+                if !h.modified.is_empty()
+                    || h.deleted != h.retained.is_none()
+                    || (!edge && h.deleted != removed.contains(&id))
+                    || (edge || h.deleted) != h.generated.is_empty()
+                {
+                    return None;
+                }
+                for (offset, member) in h
+                    .retained
+                    .into_iter()
+                    .map(|m| (false, m))
+                    .chain(h.generated.iter().map(|&m| (true, m)))
+                {
+                    if member[0] == 0
+                        || member[1] > 1
+                        || !is_kind(member[0], edge)
+                        || claims
+                            .insert(member[0], (id, offset))
+                            .is_some_and(|prev| prev != (id, offset))
+                    {
+                        return None;
+                    }
+                    if offset {
+                        derived.indices.push(member)
+                    } else {
+                        original.indices.push(member)
+                    }
+                }
+                let record = HistoryRecord {
+                    deleted: h.deleted,
+                    retained: h.retained.is_some(),
+                    modified: vec![],
+                    generated: h.generated.to_vec(),
+                };
+                if !h.generated.is_empty() {
+                    derived.history.push(record.clone());
+                }
+                original.history.push(record);
+            }
+            for target in [&mut original, &mut derived] {
+                target.status = target.classify();
+                if target.status == Status::Resolved && old.status == Status::Ambiguous {
+                    target.status = Status::Ambiguous;
+                }
+            }
+            if !derived.indices.is_empty() {
+                for source in &mut derived.provenance {
+                    source.lineage.push(origin.clone());
+                }
+                if next
+                    .insert(RefId::derived(&origin.feature, key).name, derived)
+                    .is_some()
+                {
+                    return None;
+                }
+            }
+            if next.insert(key.clone(), original).is_some() {
+                return None;
+            }
+        }
+        Some(Self(next))
+    }
+
     /// One selected original remains one selected original, even when many
     /// images are generated. Preserve the full sibling list only on the source
     /// and store a single generation link on each child (linear space).

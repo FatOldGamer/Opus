@@ -22,6 +22,9 @@ int opus_path_sweep(const OpusPoint *p, size_t n, const OpusPathSpan *path, size
                     const double axis[3], OpusShape **out);
 /* Section-major array of count * n XYZ triples. Column i identifies one rail. */
 int opus_loft(const double (*xyz)[3], size_t count, size_t n, OpusShape **out);
+/* One or more unique face members (one-based index, orientation). */
+int opus_shell(const OpusShape *base, const size_t (*openings)[2], size_t count, double thickness,
+               int outward, OpusShape **out);
 /* [origin, local unit X, local unit Y] in world coordinates. */
 int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9], OpusShape **out);
 /* [point, outward normal] for one planar face. */
