@@ -59,6 +59,32 @@ pub enum Lineage {
     Sections,
     /// Remove selected faces, retaining the original skin and deriving a second skin.
     Openings,
+    /// Faces rotate about a neutral support and retain their individual identities.
+    Draft,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Neutral {
+    Edge(RefId),
+    Plane(RefId),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FaceSelection {
+    pub faces: Vec<RefId>,
+    pub neutral: Neutral,
+}
+
+fn member(v: &Value) -> bool {
+    v.as_array().is_some_and(|pair| {
+        pair.len() == 2
+            && pair[0].as_u64().is_some_and(|id| id > 0)
+            && pair[1].as_u64().is_some_and(|dir| dir <= 1)
+    })
+}
+fn members(v: &Value) -> bool {
+    v.as_array()
+        .is_some_and(|faces| (1..=256).contains(&faces.len()) && faces.iter().all(member))
 }
 
 pub type Path = Vec<Vec<[f64; 3]>>;
@@ -83,6 +109,7 @@ enum StructuredInput<'a> {
     Path(ProfileInput<'a>),
     Sections(Vec<SectionInput>),
     Openings(Vec<RefId>),
+    Faces(FaceSelection),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -239,21 +266,11 @@ impl Descriptor {
             let extra = match self.lineage {
                 Some(Lineage::Profile) if profile_values(&args["profile"], &args["path"]) => 2,
                 Some(Lineage::Sections) if sections_values(&args["sections"]) => 1,
-                Some(Lineage::Openings)
-                    if args["openings"].as_array().is_some_and(|faces| {
-                        (1..=256).contains(&faces.len())
-                            && faces.iter().all(|member| {
-                                member.as_array().is_some_and(|pair| {
-                                    pair.len() == 2
-                                        && pair[0].as_u64().is_some_and(|id| id > 0)
-                                        && pair[1].as_u64().is_some_and(|dir| dir <= 1)
-                                })
-                            })
-                    }) =>
-                {
-                    1
+                Some(Lineage::Openings) if members(&args["openings"]) => 1,
+                Some(Lineage::Draft) if members(&args["faces"]) && member(&args["neutral"]) => 2,
+                Some(Lineage::Sections | Lineage::Profile | Lineage::Openings | Lineage::Draft) => {
+                    return false;
                 }
-                Some(Lineage::Sections | Lineage::Profile | Lineage::Openings) => return false,
                 _ => 0,
             };
             self.ports.len() + extra == values.len()
@@ -307,6 +324,7 @@ pub struct Invocation {
     pub(crate) feature: String,
     pub(crate) source: Option<Arc<Source>>,
     openings: Vec<RefId>,
+    selection: Option<Arc<FaceSelection>>,
     args: Value,
 }
 
@@ -319,6 +337,28 @@ pub struct Refusal {
 
 impl Refusal {
     pub fn message_nl(&self) -> String {
+        if self.code == "feature.draft.refused"
+            && let Some(number) = self.parameters["angle_deg"].as_f64()
+        {
+            let angle = number.abs().to_string().replace('.', ",");
+            let direction = if number < 0. { "buiten" } else { "binnen" };
+            let subject = if self.parameters["faces"]
+                .as_array()
+                .is_some_and(|v| v.len() > 1)
+            {
+                "De gekozen wanden konden"
+            } else {
+                "De gekozen wand kon"
+            };
+            let support = if self.parameters.get("neutral_edge").is_some() {
+                "de vaste rand"
+            } else {
+                "het neutrale vlak"
+            };
+            return format!(
+                "{subject} niet {angle}° naar {direction} kantelen. Controleer {support} en de trekrichting. Het model is ongewijzigd."
+            );
+        }
         if self.code == "feature.shell.refused"
             && let Some(number) = self.parameters["thickness_mm"].as_f64()
         {
@@ -339,23 +379,42 @@ impl Invocation {
         &self.openings
     }
 
+    pub fn selection(&self) -> Option<&FaceSelection> {
+        self.selection.as_deref()
+    }
+
     pub(crate) fn refused(&self) -> KernelError {
         let name = self.name().strip_prefix("opus.").unwrap_or(self.name());
         KernelError::Refused(Box::new(Refusal {
             code: format!("feature.{name}.refused"),
             feature_id: self.feature.clone(),
-            parameters: serde_json::json!({
-                "thickness_mm":self.args["thickness"],
-                "side":if self.args["outward"].as_f64()==Some(1.) {"outward"}else{"inward"},
-                "open_faces":self.openings.iter().map(RefId::name).collect::<Vec<_>>(),
-            }),
+            parameters: if let Some(selected) = self.selection() {
+                let (key, support) = match &selected.neutral {
+                    Neutral::Edge(id) => ("neutral_edge", id),
+                    Neutral::Plane(id) => ("neutral_plane", id),
+                };
+                serde_json::json!({
+                    "faces":selected.faces.iter().map(RefId::name).collect::<Vec<_>>(),
+                    (key):support.name(),
+                    "pull_direction":[self.args["dx"],self.args["dy"],self.args["dz"]],
+                    "angle_deg":self.args["angle"],
+                    "side":if self.args["angle"].as_f64().is_some_and(|a| a < 0.) {"outward"}else{"inward"}
+                })
+            } else {
+                serde_json::json!({
+                    "thickness_mm":self.args["thickness"],
+                    "side":if self.args["outward"].as_f64()==Some(1.) {"outward"}else{"inward"},
+                    "open_faces":self.openings.iter().map(RefId::name).collect::<Vec<_>>(),
+                })
+            },
         }))
     }
     pub(crate) fn descriptor(&self) -> &Descriptor {
         &self.registration.descriptor
     }
     pub fn source_id(&self) -> Option<&str> {
-        (self.source.is_some() || !self.openings.is_empty()).then_some(self.feature.as_str())
+        (self.source.is_some() || !self.openings.is_empty() || self.selection.is_some())
+            .then_some(self.feature.as_str())
     }
     pub fn owner(&self) -> &str {
         &self.registration.owner
@@ -407,6 +466,14 @@ impl Registry {
                     || descriptor.ports.contains_key("path")))
             || (descriptor.lineage == Some(Lineage::Sections)
                 && descriptor.ports.contains_key("sections"))
+            || (descriptor.lineage == Some(Lineage::Draft)
+                && (["faces", "neutral", "neutral_plane", "neutral_edge"]
+                    .iter()
+                    .any(|k| descriptor.ports.contains_key(*k))
+                    || descriptor.ports.get("angle") != Some(&Unit::Angle)
+                    || ["dx", "dy", "dz"]
+                        .iter()
+                        .any(|k| descriptor.ports.get(*k) != Some(&Unit::Scalar))))
             || (descriptor.lineage == Some(Lineage::Openings)
                 && (descriptor.ports.contains_key("openings")
                     || descriptor.ports.contains_key("open_faces")
@@ -499,6 +566,23 @@ impl Registry {
         )
     }
 
+    pub fn bind_faces(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        values: BTreeMap<String, f64>,
+        selection: FaceSelection,
+    ) -> Result<Operation, RegistryError> {
+        self.bind_structured(
+            feature,
+            name,
+            version,
+            values,
+            Some(StructuredInput::Faces(selection)),
+        )
+    }
+
     pub fn bind_openings(
         &self,
         feature: &str,
@@ -546,7 +630,19 @@ impl Registry {
                 .collect(),
         );
         let mut openings = Vec::new();
+        let mut selection = None;
         let source = match (route.descriptor.lineage, input) {
+            (Some(Lineage::Draft), Some(StructuredInput::Faces(s))) => {
+                if !(1..=256).contains(&s.faces.len()) {
+                    return Err(RegistryError::InvalidDescriptor("faces".into()));
+                }
+                selection = Some(Arc::new(s));
+                None
+            }
+            (Some(Lineage::Draft), None) => return Err(RegistryError::MissingPort("faces".into())),
+            (_, Some(StructuredInput::Faces(_))) => {
+                return Err(RegistryError::UnknownPort("faces".into()));
+            }
             (Some(Lineage::Openings), Some(StructuredInput::Openings(faces))) => {
                 if !(1..=256).contains(&faces.len()) {
                     return Err(RegistryError::InvalidDescriptor("open_faces".into()));
@@ -609,6 +705,7 @@ impl Registry {
             feature: feature.into(),
             source,
             openings,
+            selection,
             args,
         }))
     }

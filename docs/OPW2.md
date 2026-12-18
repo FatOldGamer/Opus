@@ -270,3 +270,24 @@ De [registratie](../product/kernel/src/remote/providers.rs) van `opus.shell` ver
 2. De werker krijgt in `openings` per vlak een paar van index en oriëntatie op de meegeleverde vorm. `thickness` is de gevraagde positieve lengte in mm en `outward` is 0 voor binnen of 1 voor buiten. De [kern](../product/kernel/occt-shim/hollow.hxx) werkt op een kopie en gebruikt scherpe aansluitingen. Versie 1 ondersteunt 1 tot 256 openingsvlakken en één constante dikte boven de OCCT-precisie. De werker eist één gesloten geldig resultaat en controleerbare huidrelaties. Een onoplosbare aansluiting leidt tot weigering. Er is geen tweede poging met een dunnere wand.
 3. De [vlaktabel](../product/references/src/table.rs) onderscheidt de oorspronkelijke huid van de nieuwe wand. De geopende bovenzijde vervalt. De nieuwe rand van de opening krijgt die verwijzing niet. De offset van de bodem is bereikbaar via `RefId::derived("F2","bottom")`. De richting van een huidvlak volgt het resultaat, ook bij buitenwaarts uithollen. Voor nieuwe randen wordt geen blijvende naam toegekend.
 4. Bij geometrische weigering ontvangt de aanroeper `feature.shell.refused`, de feature-ID en de parameters `open_faces`, `side` en `thickness_mm`. Lichaam en revisie horen bij de aanvraag. De [documenttest](../product/cli/tests/shell.rs) onderscheidt de weigering van een verouderde bron, annulering en verouderde publicatie. Werkerverlies houdt zijn eigen foutcode.
+
+## Lossing
+
+De [registratie](../product/kernel/src/remote/providers.rs) van `opus.draft` versie 1 door `opus.occt` vraagt één ouderlichaam en gebruikt `lineage: draft`. Het document geeft de te kantelen wanden in `faces` en precies één drager in `neutral_edge` of `neutral_plane`. De rand of het vlak moet met herkomst zijn vastgelegd, net als de wanden. Dit voorbeeld gebruikt parameter S = 4 deg en de extrusie `block`.
+
+```json
+{
+  "id":"F2","kind":"opus.draft","operation_version":1,
+  "values":[["angle","S/2"],["dx",0],["dy",0],["dz",1]],
+  "faces":[{"name":"swept:A→B","expected":{"feature":"block","operation":"extrude",
+           "role":"swept","entities":["A","B"]}}],
+  "neutral_edge":{"name":"front_bottom","expected":{"feature":"block","operation":"extrude",
+                  "role":"bottom","entities":["A","B"]}}
+}
+```
+
+1. Het register vraagt `angle` als hoek in graden en de componenten `dx`, `dy`, `dz` van de trekrichting als scalairen. Na controle van de identiteit op de juiste ouder levert OPW2 `faces` als lijst van paren [index, oriëntatie] en `neutral` als één paar. De referenties en hun namen blijven bij de documenteigenaar. De uitvoer behoudt de bron van elk vlak en elke rand. Bij samenvoeging, splitsing, onbedoelde volgvlakken of verlies van een vaste referentie wordt geen nieuwe revisie gepubliceerd.
+2. De werker normaliseert de niet-nulle trekrichting. De te kantelen wanden zijn vlak en lopen evenwijdig aan die richting. Gebruik een aangrenzende rechte rand loodrecht op de trekrichting of een loodrecht vlak dat met elke gekozen wand een rechte rand deelt. De neutrale doorsnede blijft bij de bewerking liggen. De werker behandelt de gekozen vlakken in bronvolgorde.
+3. [Body::preview_draft](../product/kernel/src/lib.rs) levert de berekende proefvorm zonder publicatie. Voor een punt op een oorspronkelijke wand geeft `inward_at` de verplaatsing naar binnen in mm. Positief betekent materiaal wegnemen. De waarde is de getekende afstand in de trekrichting vanaf de neutrale doorsnede maal de tangens van de getekende hoek. Een negatief teken of omgekeerde richting keert de materiaalzijde om. `removal_direction` wijst vanaf de neutrale doorsnede naar de zijde van afname.
+4. De [kern](../product/kernel/occt-shim/draft.hxx) ondersteunt één massief lichaam en 1 tot 256 verschillende geselecteerde vlakken. De absolute hoek moet groter zijn dan 0,0001 radiaal en kleiner dan 90°. Zo blijft een door OCCT overgeslagen kleine hoek herkenbaar als weigering. De richtingstoets gebruikt 10⁻¹⁰ op eenheidsvectoren. Verificatie omvat geldigheid, massa, doorsnijding, vaste hoekpunten, normaalrichtingen en een één-op-éénrelatie voor de topologie. De werker gebruikt de gevraagde hoek zonder correctie.
+5. Bij weigering bevat `feature.draft.refused` de feature-ID en de parameters `faces`, `neutral_edge` of `neutral_plane`, `pull_direction`, `angle_deg` en `side`. De [documenttest](../product/cli/tests/draft.rs) controleert de [Nederlandse melding](featurelaag-1-weigeringen.json), bronfouten, correctie, annulering en behoud van de laatst gepubliceerde revisie. De controle op annulering omringt de eigenlijke OCCT-opbouw. Voor een vastgelopen aanroep blijft de werkerbewaking nodig.

@@ -87,6 +87,9 @@ struct Feature {
     path: Option<Vec<Vec<[Expression; 3]>>>,
     sections: Option<Vec<Section>>,
     open_faces: Option<Vec<RefId>>,
+    faces: Option<Vec<RefId>>,
+    neutral_edge: Option<RefId>,
+    neutral_plane: Option<RefId>,
     #[serde(default)]
     suppressed: bool,
 }
@@ -192,6 +195,8 @@ impl Part {
                 continue;
             }
             let version = f.operation_version.unwrap_or(1);
+            let has_selection =
+                f.faces.is_some() || f.neutral_edge.is_some() || f.neutral_plane.is_some();
             if f.kind.contains('.') {
                 if f.anchor.is_some() {
                     return Err("feature.unsupported_anchor".into());
@@ -220,6 +225,24 @@ impl Part {
                     if args.insert(port.clone(), value).is_some() {
                         return Err("feature.duplicate_port".into());
                     }
+                }
+                if has_selection {
+                    if f.open_faces.is_some() || f.path.is_some() || f.sections.is_some() {
+                        return Err("feature.conflicting_inputs".into());
+                    }
+                    let faces = f.faces.clone().ok_or("feature.missing_port faces")?;
+                    let neutral = match (&f.neutral_edge, &f.neutral_plane) {
+                        (Some(r), None) => registry::Neutral::Edge(r.clone()),
+                        (None, Some(r)) => registry::Neutral::Plane(r.clone()),
+                        (None, None) => return Err("feature.missing_port neutral".into()),
+                        _ => return Err("feature.conflicting_inputs".into()),
+                    };
+                    let selected = registry::FaceSelection { faces, neutral };
+                    steps.push((
+                        f.id.clone(),
+                        index.bind_faces(&f.id, &f.kind, version, args, selected)?,
+                    ));
+                    continue;
                 }
                 if let Some(openings) = &f.open_faces {
                     if f.path.is_some() || f.sections.is_some() {
@@ -279,6 +302,9 @@ impl Part {
             }
             if f.sections.is_some() {
                 return Err("feature.unknown_port sections".into());
+            }
+            if has_selection {
+                return Err("feature.unknown_port faces".into());
             }
             if f.open_faces.is_some() {
                 return Err("feature.unknown_port open_faces".into());

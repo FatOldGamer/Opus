@@ -722,12 +722,8 @@ impl Shape {
     pub fn registered(
         parent: Option<&Self>,
         req: &Invocation,
-        openings: &[Member],
+        args: serde_json::Value,
     ) -> Result<Self, KernelError> {
-        let mut args = req.args().clone();
-        if !openings.is_empty() {
-            args["openings"] = serde_json::json!(openings);
-        }
         Self::build(
             parent,
             Task::Registered(
@@ -1142,6 +1138,37 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
     let restored = Body::thaw(&frozen).unwrap();
     assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     assert_eq!(restored.ports().unwrap(), ports);
+    let tilt = crate::registry::available()
+        .unwrap()
+        .bind_faces(
+            "tilt",
+            "opus.draft",
+            1,
+            [
+                ("angle".into(), 2.),
+                ("dx".into(), 0.),
+                ("dy".into(), 0.),
+                ("dz".into(), 1.),
+            ]
+            .into(),
+            crate::registry::FaceSelection {
+                faces: vec![restored.pin(&crate::RefId::from("swept:a→b")).unwrap()],
+                neutral: crate::registry::Neutral::Edge(
+                    restored.pin(&crate::RefId::from("front_bottom")).unwrap(),
+                ),
+            },
+        )
+        .unwrap();
+    let tilted = Occt.apply(Some(&restored), &tilt).unwrap();
+    let proof = (Occt.serialize(&tilted).unwrap(), tilted.ports().unwrap());
+    KILL_ON_SEND.set(true);
+    assert!(matches!(
+        Occt.serialize(&tilted),
+        Err(KernelError::WorkerExited(_))
+    ));
+    assert_eq!(Occt.serialize(&tilted).unwrap(), proof.0);
+    assert_eq!(tilted.ports().unwrap(), proof.1);
+    assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     let hollow = crate::registry::available()
         .unwrap()
         .bind_openings(

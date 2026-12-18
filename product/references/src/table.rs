@@ -540,6 +540,14 @@ impl Table {
         }
     }
 
+    /// A persisted support may never fall back to a live edge name.
+    pub fn pinned_edge(&self, id: &RefId) -> Result<Member, Status> {
+        if id.expected.is_none() {
+            return Err(Status::Missing);
+        }
+        self.edge(id)
+    }
+
     pub fn edge(&self, id: &RefId) -> Result<Member, Status> {
         let (status, p) = id.lookup(&self.0);
         match (status, p) {

@@ -1,0 +1,36 @@
+{
+  "source": {
+    "id": "stock",
+    "profile": [
+      [
+        0,
+        0
+      ],
+      [
+        24,
+        0
+      ],
+      [
+        0,
+        18
+      ]
+    ],
+    "height": 6
+  },
+  "operation": {
+    "owner": "opus.occt",
+    "kind": "opus.draft",
+    "version": 1,
+    "parent": "stock",
+    "parameters": {
+      "faces": [
+        "side1"
+      ],
+      "neutral": "bottom",
+      "angle": 3,
+      "dx": 0,
+      "dy": 0,
+      "dz": 1
+    }
+  }
+}

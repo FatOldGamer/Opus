@@ -61,6 +61,8 @@ Kies de te kantelen vlakken, één neutrale lijn of één neutraal vlak, de trek
 
 Bij weigering verschijnt `feature.draft.refused` met de hoek, betrokken vlakken, neutrale drager en richting. “De gekozen wand kon niet 2° naar binnen kantelen. Controleer de vaste rand en de trekrichting. Het model is ongewijzigd.”
 
+De [registratie en voorvertoning](OPW2.md#lossing) bewaren de gekozen wanden en hun neutrale drager. Het [contract](../contracts/featurelaag1/draft/contract.md) toetst de materiaalzijde, de verplaatsing, de vaste doorsnede en de herkomst.
+
 ### Offset
 
 Kies één gesloten lichaam en de getekende afstand tot de huid. Positief vergroot het materiaal langs de uitwendige normaal, negatief verkleint het. Toon ook de overgang bij scherpe randen. Bewaar de gekozen overgangsvorm. Bij een buitenwaartse offset van 1 mm met ronde overgangen groeit de omhulling van een blok van 40 × 24 × 10 naar 42 × 26 × 12. Controleer de afstand op de vlakken en de afronding op de randen.

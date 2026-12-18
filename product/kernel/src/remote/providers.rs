@@ -38,6 +38,7 @@ impl Providers {
             (sweep_descriptor(), sweep as Handler),
             (loft_descriptor(), loft as Handler),
             (shell_descriptor(), shell as Handler),
+            (draft_descriptor(), draft as Handler),
         ])
     }
 
@@ -63,6 +64,36 @@ impl Providers {
             .copied()
             .ok_or(Error::InvalidArgument)
     }
+}
+
+fn draft_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.draft".into(),
+        version: 1,
+        ports: [
+            ("dx", Unit::Scalar),
+            ("dy", Unit::Scalar),
+            ("dz", Unit::Scalar),
+            ("angle", Unit::Angle),
+        ]
+        .map(|(k, v)| (k.into(), v))
+        .into_iter()
+        .collect(),
+        lineage: Some(Lineage::Draft),
+    }
+}
+
+fn draft(parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let faces: Vec<[usize; 2]> =
+        serde_json::from_value(args["faces"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let neutral =
+        serde_json::from_value(args["neutral"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let number = |name: &str| args[name].as_f64().ok_or(Error::InvalidArgument);
+    let pull = [number("dx")?, number("dy")?, number("dz")?];
+    parent
+        .ok_or(Error::InvalidArgument)?
+        .draft(&faces, neutral, pull, number("angle")?)
 }
 
 fn shell_descriptor() -> Descriptor {

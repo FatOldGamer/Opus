@@ -72,6 +72,15 @@ struct PathSpan {
 }
 
 unsafe extern "C" {
+    fn opus_draft(
+        body: *const c_void,
+        faces: *const Member,
+        count: usize,
+        neutral: *const usize,
+        pull: *const f64,
+        degrees: f64,
+        out: *mut *mut c_void,
+    ) -> i32;
     fn opus_shell(
         body: *const c_void,
         openings: *const Member,
@@ -404,6 +413,39 @@ impl Shape {
             )
         })
     }
+    /// Tilt planar faces about a neutral face or edge. Positive angles remove
+    /// material in the pull direction. All indices belong to this input shape.
+    pub fn draft(
+        &self,
+        faces: &[Member],
+        neutral: Member,
+        pull: [f64; 3],
+        angle_deg: f64,
+    ) -> Result<Self, Error> {
+        if !(1..=256).contains(&faces.len())
+            || !angle_deg.is_finite()
+            || angle_deg.abs() >= 90.
+            || angle_deg == 0.
+            || !pull.iter().all(|n| n.is_finite())
+            || pull == [0.; 3]
+        {
+            return Err(Error::InvalidArgument);
+        }
+        // SAFETY: the live body, contiguous input pairs, neutral pair and
+        // direction triple are borrowed only during this synchronous call.
+        shape(|out| unsafe {
+            opus_draft(
+                self.0.as_ptr(),
+                faces.as_ptr(),
+                faces.len(),
+                neutral.as_ptr(),
+                pull.as_ptr(),
+                angle_deg,
+                out,
+            )
+        })
+    }
+
     /// Remove selected faces and offset the other faces by the requested amount.
     pub fn shell(&self, openings: &[Member], thickness: f64, outward: bool) -> Result<Self, Error> {
         if !(1..=256).contains(&openings.len()) || !thickness.is_finite() || thickness <= 0. {
@@ -490,6 +532,106 @@ impl Shape {
             solids: m.solids,
             holes,
         })
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::*;
+
+    fn block() -> Shape {
+        Shape::sweep(&[[0., 0.], [40., 0.], [40., 24.], [0., 24.]], 10., false).unwrap()
+    }
+
+    fn image(t: &Topology, member: Member) -> Member {
+        let change = &t.history[member[0]];
+        assert!(!change.deleted && change.generated.is_empty());
+        match (change.retained.as_ref(), change.modified.as_slice()) {
+            (Some(id), []) | (None, [id]) => *id,
+            _ => panic!("missing or ambiguous image"),
+        }
+    }
+
+    #[test]
+    fn draft_follows_walls_and_preserves_a_fixed_edge_or_plane() {
+        let input = block();
+        let original = input.brep().unwrap();
+        let t = input.topology().unwrap();
+        let front = t.walls[0][0];
+        let bottom = t.ends[0][0].unwrap();
+        let [fixed, moving] = t.ends[1].map(Option::unwrap);
+        for (reference, angle) in [(fixed, 2.), (bottom, 2.), (bottom, -2.)] {
+            let body = input
+                .draft(&[front], reference, [0., 0., 5.], angle)
+                .unwrap();
+            let result = body.topology().unwrap();
+            let theta = angle.to_radians();
+            let m = body.measure().unwrap();
+            assert!(m.valid && (m.volume - (9600. - 2000. * theta.tan())).abs() < 1e-7);
+            assert_eq!((m.faces, m.edges, m.solids), (6, 12, 1));
+            let cap = body.witness(image(&result, fixed)).unwrap();
+            let rim = body.witness(image(&result, moving)).unwrap();
+            assert!(cap[3].abs() < 1e-7 && cap[4].abs() < 1e-7);
+            assert!((rim[3] - 10. * theta.tan()).abs() < 1e-7);
+            let n = body.plane(image(&result, front)).unwrap()[1];
+            assert!((n[1] + theta.cos()).abs() < 1e-10 && (n[2] - theta.sin()).abs() < 1e-10);
+        }
+        let right = t.walls[1][0];
+        let from_top = |walls: &[Member]| {
+            input
+                .draft(walls, t.ends[0][1].unwrap(), [0., 0., -1.], 2.)
+                .unwrap()
+        };
+        let a = from_top(&[front, right]);
+        let b = from_top(&[right, front]);
+        assert_eq!(a.brep().unwrap(), b.brep().unwrap());
+        assert_eq!(a.topology().unwrap(), b.topology().unwrap());
+        assert_eq!(input.brep().unwrap(), original);
+    }
+
+    #[test]
+    fn draft_refuses_collapses_silent_noops_and_unrelated_anchors() {
+        let input = block();
+        let snapshot = input.brep().unwrap();
+        let t = input.topology().unwrap();
+        let wall = t.walls[0][0];
+        let fixed = t.ends[0][0].unwrap();
+        let direction = [0., 0., 1.];
+        for degrees in [0., 0.001, -90., 80., f64::NAN] {
+            assert!(matches!(
+                input.draft(&[wall], fixed, direction, degrees),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        for bad in [
+            vec![],
+            vec![wall, wall],
+            vec![[0, 0]],
+            vec![[wall[0], 3]],
+            vec![fixed],
+        ] {
+            assert!(matches!(
+                input.draft(&bad, fixed, direction, 2.),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        for anchor in [wall, t.ends[2][0].unwrap(), [fixed[0], 3], [usize::MAX, 0]] {
+            assert!(matches!(
+                input.draft(&[wall], anchor, direction, 2.),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        for pull in [[0.; 3], [0., 1., 0.], [1., 0., 1.], [0., 0., f64::INFINITY]] {
+            assert!(matches!(
+                input.draft(&[wall], fixed, pull, 2.),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        let stop = AtomicBool::new(true);
+        let attempt = || input.draft(&[wall], fixed, direction, 2.);
+        assert!(with_cancel(&stop, attempt).is_err());
+        assert!(attempt().unwrap().measure().unwrap().valid);
+        assert_eq!(input.brep().unwrap(), snapshot);
     }
 }
 

@@ -12,6 +12,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../occt-shim/path.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/loft.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/hollow.hxx");
+    println!("cargo:rerun-if-changed=../occt-shim/draft.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/part.h");
     println!("cargo:rerun-if-changed=../occt-shim/worker.h");
     println!("cargo:rerun-if-changed=../occt-shim/worker.cpp");

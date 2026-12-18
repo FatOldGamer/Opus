@@ -134,6 +134,26 @@ pub struct OpeningPreview {
     pub skin: Vec<usize>,
 }
 
+/// Validated proposal only. The caller still owns the publication decision.
+/// Positive inward displacement is measured along the old wall's inward normal.
+pub struct DraftPreview {
+    pub body: Body,
+    pub faces: Vec<usize>,
+    pub neutral: usize,
+    pub point_on_support: [f64; 3],
+    pub removal_direction: [f64; 3],
+    pub inward_per_mm: f64,
+}
+
+impl DraftPreview {
+    pub fn inward_at(&self, point: [f64; 3]) -> f64 {
+        (0..3)
+            .map(|i| (point[i] - self.point_on_support[i]) * self.removal_direction[i])
+            .sum::<f64>()
+            * self.inward_per_mm
+    }
+}
+
 impl ReferenceBody for Body {
     fn identify_source(&mut self, id: &str) {
         Body::identify_source(self, id);
@@ -233,6 +253,53 @@ impl Body {
     pub fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
         self.1.pin(id).map_err(KernelError::Reference)
     }
+    fn resolve_faces(
+        &self,
+        call: &registry::Invocation,
+        selection: &registry::FaceSelection,
+    ) -> Result<(Vec<Member>, Member), KernelError> {
+        let neutral = match &selection.neutral {
+            registry::Neutral::Plane(r) => self.1.face(r),
+            registry::Neutral::Edge(r) => self.1.pinned_edge(r),
+        }
+        .map_err(KernelError::Reference)?;
+        let mut seen = std::collections::BTreeSet::from([neutral[0]]);
+        let mut faces = Vec::with_capacity(selection.faces.len());
+        for id in &selection.faces {
+            let member = self.1.face(id).map_err(KernelError::Reference)?;
+            if !seen.insert(member[0]) {
+                return Err(call.refused());
+            }
+            faces.push(member);
+        }
+        Ok((faces, neutral))
+    }
+
+    /// The preview uses the same protected operation as a commit, with no mutation.
+    pub fn preview_draft(&self, call: &registry::Invocation) -> Result<DraftPreview, KernelError> {
+        let selection = call.selection().ok_or(KernelError::InvalidDimensions)?;
+        let (faces, neutral) = self.resolve_faces(call, selection)?;
+        let number = |k: &str| call.args()[k].as_f64().ok_or(KernelError::WorkerProtocol);
+        let pull = [number("dx")?, number("dy")?, number("dz")?];
+        let angle = number("angle")?.to_radians();
+        let scale = pull.iter().map(|x| x.abs()).fold(0., f64::max);
+        if scale == 0. || angle == 0. {
+            return Err(call.refused());
+        }
+        let unit = pull.map(|x| x / scale);
+        let length = unit.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let body = Occt.apply(Some(self), &Operation::Registered(call.clone()))?;
+        let [_, _, x, y, z] = self.witness(neutral)?;
+        Ok(DraftPreview {
+            body,
+            faces: faces.iter().map(|m| m[0]).collect(),
+            neutral: neutral[0],
+            point_on_support: [x, y, z],
+            removal_direction: unit.map(|v| v * angle.signum() / length),
+            inward_per_mm: angle.tan().abs(),
+        })
+    }
+
     fn opening_members(&self, call: &registry::Invocation) -> Result<Vec<Member>, KernelError> {
         if call.openings().is_empty() {
             return Err(KernelError::InvalidDimensions);
@@ -289,6 +356,30 @@ impl Body {
         })
         .ok_or(KernelError::InvalidDimensions)?;
         Ok(Self(shape, table))
+    }
+    // A one-to-one deformation must not silently merge or split two pinned members.
+    fn deformed(&self, shape: Shape) -> Result<Self, KernelError> {
+        let source = self.0.topology()?;
+        let result = shape.topology()?;
+        let mut targets = std::collections::BTreeSet::new();
+        for (i, &kind) in source.kinds.iter().enumerate() {
+            if !matches!(kind, 4 | 6) {
+                continue;
+            }
+            let h = result.history.get(i).ok_or(KernelError::WorkerProtocol)?;
+            let target = match (h.retained, h.modified.as_slice()) {
+                (Some(m), []) if !h.deleted && h.generated.is_empty() => m,
+                (None, [m]) if !h.deleted && h.generated.is_empty() => *m,
+                _ => return Err(KernelError::WorkerProtocol),
+            };
+            if result.kinds.get(target[0]) != Some(&kind) || !targets.insert(target[0]) {
+                return Err(KernelError::WorkerProtocol);
+            }
+        }
+        if targets.len() != result.kinds.iter().filter(|&&k| matches!(k, 4 | 6)).count() {
+            return Err(KernelError::WorkerProtocol);
+        }
+        self.follow(shape)
     }
     fn follow(&self, shape: Shape) -> Result<Self, KernelError> {
         let raw = shape.topology()?;
@@ -531,17 +622,24 @@ impl Kernel for Occt {
                 }
                 // Resolve pinned face IDs on this exact revision, before dispatch.
                 // A worker replay retains the same parent recipe and local indices.
-                let openings = if policy == Some(registry::Lineage::Openings) {
-                    if req.args()["thickness"].as_f64().is_none_or(|t| t <= 0.) {
+                let mut args = req.args().clone();
+                let mut openings = Vec::new();
+                if policy == Some(registry::Lineage::Openings) {
+                    if args["thickness"].as_f64().is_none_or(|t| t <= 0.) {
                         return Err(req.refused());
                     }
-                    body()?.opening_members(req)?
-                } else {
-                    Vec::new()
-                };
+                    openings = body()?.opening_members(req)?;
+                    args["openings"] = serde_json::json!(openings);
+                }
+                if let Some(selected) = req.selection() {
+                    let b = body()?;
+                    let (faces, neutral) = b.resolve_faces(req, selected)?;
+                    args["faces"] = serde_json::json!(faces);
+                    args["neutral"] = serde_json::json!(neutral);
+                }
                 let shape =
-                    Shape::registered(parent.map(|b| &b.0), req, &openings).map_err(|error| {
-                        if !openings.is_empty()
+                    Shape::registered(parent.map(|b| &b.0), req, args).map_err(|error| {
+                        if (!openings.is_empty() || req.selection().is_some())
                             && matches!(
                                 error,
                                 KernelError::InvalidDimensions | KernelError::OperationFailed
@@ -587,6 +685,7 @@ impl Kernel for Occt {
                         }
                         Ok(root)
                     }
+                    Some(registry::Lineage::Draft) => body()?.deformed(shape),
                     None => body()?.follow(shape),
                     Some(
                         policy @ (registry::Lineage::Replica

@@ -25,6 +25,9 @@ int opus_loft(const double (*xyz)[3], size_t count, size_t n, OpusShape **out);
 /* One or more unique face members (one-based index, orientation). */
 int opus_shell(const OpusShape *base, const size_t (*openings)[2], size_t count, double thickness,
                int outward, OpusShape **out);
+/* Draft planar walls about a shared neutral face or a straight boundary edge. */
+int opus_draft(const OpusShape *base, const size_t (*faces)[2], size_t count,
+               const size_t neutral[2], const double pull[3], double degrees, OpusShape **out);
 /* [origin, local unit X, local unit Y] in world coordinates. */
 int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9], OpusShape **out);
 /* [point, outward normal] for one planar face. */
