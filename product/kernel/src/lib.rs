@@ -472,7 +472,7 @@ impl Kernel for Occt {
             ),
             Operation::Registered(req) => {
                 let policy = req.descriptor().lineage;
-                if parent.is_none() != (policy == Some(registry::Lineage::Profile)) {
+                if parent.is_none() != req.descriptor().is_root() {
                     return Err(KernelError::InvalidDimensions);
                 }
                 let shape = Shape::registered(parent.map(|b| &b.0), req)?;
@@ -484,12 +484,16 @@ impl Kernel for Occt {
                     position: None,
                 };
                 match policy {
-                    Some(registry::Lineage::Profile) => {
+                    Some(registry::Lineage::Profile | registry::Lineage::Sections) => {
                         let source = req.source.as_ref().ok_or(KernelError::InvalidDimensions)?;
-                        let spans = req.args()["path"]
-                            .as_array()
-                            .ok_or(KernelError::WorkerProtocol)?
-                            .len();
+                        let spans = if source.sections.is_empty() {
+                            req.args()["path"]
+                                .as_array()
+                                .ok_or(KernelError::WorkerProtocol)?
+                                .len()
+                        } else {
+                            source.sections.len() - 1
+                        };
                         if !complete_profile(shape.topology()?, source.points.len(), spans) {
                             return Err(KernelError::WorkerProtocol);
                         }
@@ -500,6 +504,11 @@ impl Kernel for Occt {
                             &source.points,
                         )?;
                         root.1.set_registration(origin());
+                        if !source.sections.is_empty() {
+                            root.1
+                                .set_sections(&source.sections)
+                                .ok_or(KernelError::WorkerProtocol)?;
+                        }
                         Ok(root)
                     }
                     None => body()?.follow(shape),

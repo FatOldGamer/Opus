@@ -85,8 +85,49 @@ struct Feature {
     values: Vec<(String, Option<Expression>)>,
     anchor: Option<String>,
     path: Option<Vec<Vec<[Expression; 3]>>>,
+    sections: Option<Vec<Section>>,
     #[serde(default)]
     suppressed: bool,
+}
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Section {
+    id: String,
+    order: Vec<String>,
+    start: String,
+    links: Vec<[String; 2]>,
+    origin: [Expression; 3],
+    scale: Expression,
+}
+
+impl Section {
+    fn resolve(
+        &self,
+        points: &BTreeMap<&String, &[f64; 2]>,
+        table: &BTreeMap<String, opus_core::Quantity>,
+    ) -> Result<registry::SectionInput> {
+        let k = resolve(&self.scale, table, Dimension::Scalar)?;
+        if k <= 0. || !(3..=256).contains(&self.order.len()) || self.links.len() > 256 {
+            return Err("feature.invalid_section".into());
+        }
+        let [x, y, z] = &self.origin;
+        let mm = |v| resolve(v, table, Dimension::Length);
+        let (x, y, z) = (mm(x)?, mm(y)?, mm(z)?);
+        let coordinates = self
+            .order
+            .iter()
+            .map(|name| {
+                let [u, v] = points.get(name).ok_or("sketch.unknown_point")?;
+                Ok((name.clone(), [x + k * u, y + k * v, z]))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(registry::SectionInput {
+            id: self.id.clone(),
+            start: self.start.clone(),
+            links: self.links.clone(),
+            points: coordinates,
+        })
+    }
 }
 impl Part {
     pub fn parallel_width(&self) -> Result<usize> {
@@ -179,6 +220,19 @@ impl Part {
                         return Err("feature.duplicate_port".into());
                     }
                 }
+                if let Some(sections) = &f.sections {
+                    if f.path.is_some() || !(2..=32).contains(&sections.len()) {
+                        return Err("feature.invalid_sections".into());
+                    }
+                    let points = entity_ids.iter().zip(profile).collect();
+                    let rows = sections
+                        .iter()
+                        .map(|s| s.resolve(&points, table))
+                        .collect::<Result<_>>()?;
+                    let op = index.bind_sections(&f.id, &f.kind, version, args, rows)?;
+                    steps.push((f.id.clone(), op));
+                    continue;
+                }
                 let path = f
                     .path
                     .as_ref()
@@ -212,6 +266,9 @@ impl Part {
             }
             if f.path.is_some() {
                 return Err("feature.unknown_port path".into());
+            }
+            if f.sections.is_some() {
+                return Err("feature.unknown_port sections".into());
             }
             if version != 1 {
                 return Err(

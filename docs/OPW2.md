@@ -224,3 +224,31 @@ Kies voor de schets de vier punten (−2, −1,5), (2, −1,5), (2, 1,5) en (−
 - Het pad is open en vlak in de ruimte. Het bevat 1 t/m 32 delen. Aansluitende punten moeten na oplossen exact gelijk zijn. De eenheidsraaklijnen mogen maximaal 10⁻¹⁰ uiteenlopen. Het inproduct van start-X en raaklijn na normalisatie mag in absolute waarde maximaal 10⁻¹⁰ zijn. De gesloten schets heeft één eenvoudige contour met 3 t/m 256 punten. De versie accepteert geen losse knikken, vrijevormkrommen, binnencontouren, gesloten banen of extra draaihoek.
 - De begin- en eindvlakken heten `start` en `end`. De randen volgen bijvoorbeeld als `start:A→B` en `end:A→B`. De poort `swept:A→B` bevat alle bijbehorende mantelvlakken. Bij meerdere treffers blijft een selectie die één vlak vereist geblokkeerd. De eigenaar controleert aantal, soort en uniciteit van de koppelingen. Hij bewaart de registratie met eigenaar, naam en versie in de herkomst. Het beleid is een uitbreiding van de geregistreerde profielen in OPW2.1. Een oudere client die de nieuwe herkomst niet kan lezen moet de catalogus weigeren.
 - Een onderbreking, nulrichting, knik, collineaire boog of vastgestelde zelfdoorsnijding geeft `Invalid` zonder vorm of topologie. De bestaande fout- en uitvalbewaking blijft actief voor fouten van de geometriekern. De [documentproef](../product/cli/tests/sweep.rs) controleert beide uiteinden vóór publicatie, de parametergeschiedenis, het heropenen met vastgelegde selecties en de afschuining van één eindrand.
+
+## Loft met rechte verbindingslijnen
+
+De [werker](../product/kernel/src/remote/providers.rs) registreert een tweede soort profielbron. De generieke descriptor voor geordende doorsneden gebruikt het beleid `sections`. De opdracht start een lichaam zonder ouder, tweede lichaam of delta. De documenteigenaar stuurt alleen de opgeloste waarden naar het bewaakte werkproces.
+
+```json
+{"name":"opus.loft","version":1,"ports":{},"lineage":"sections"}
+```
+
+Een document bevat bijvoorbeeld onderstaande bewerking. De lijst `profile` van het onderdeel bevat alle gebruikte punt-ID’s uit de opgeloste schets. Elke doorsnede selecteert een eigen geordende deelverzameling. Hetzelfde profiel mag op meer dan één hoogte voorkomen. De lengte-expressies van `origin` en de positieve dimensieloze `scale` bepalen (x₀ + kx, y₀ + ky, z₀) in mm.
+
+```json
+{
+  "id":"skin","kind":"opus.loft","operation_version":1,"values":[],
+  "sections":[
+    {"id":"base","order":["A","B","C","D"],"start":"A",
+     "origin":[0,0,0],"scale":1,"links":[]},
+    {"id":"tip","order":["G","H","E","F"],"start":"E",
+     "origin":["8 mm","-6 mm","9 mm"],"scale":2,
+     "links":[["A","E"],["B","F"],["C","G"],["D","H"]]}
+  ]
+}
+```
+
+1. Iedere doorsnede heeft een eigen ID. Het veld `start` wijst de eerste hoek aan binnen de gerichte omloop. Een koppeling A naar E verbindt de segmenten die bij die punten beginnen. Elke volgende omloop moet een expliciete één-op-éénkoppeling met de vorige hebben die start en volgorde respecteert. De eigenaar weigert een onvolledige of tegenstrijdige keuze met `operation.invalid_descriptor section_correspondence`. Herstel de keuze in het document. De eigenaar kiest geen dichtstbijzijnd punt.
+2. De [voorvertoning](../product/kernel/src/registry.rs) via `Invocation::connectors()` levert de paren XYZ-eindpunten in volgorde van overgang en profielpunt, vóór de geometrische opbouw. In OPW2 bevat het argumentobject één veld `sections`, een tabel met per rij de geordende XYZ-punten in mm. De koppelingen liggen daarmee vast per kolom. Lengten, eenheden en bronnen blijven in het document.
+3. De [opbouw](../product/kernel/occt-shim/loft.hxx) vereist 2 tot 32 eenvoudige gesloten veelhoeken in evenwijdige XY-vlakken met oplopende Z. Elk profiel heeft hetzelfde aantal punten (3 tot 256), tegen de klok in gezien vanaf +Z, zonder herhaald eindpunt. Overeenkomende punten worden recht verbonden. Voor scheve zijden gebruikt de werker een bilineair oppervlak. Opeenvolgende mantelvlakken delen de grensrand zonder intern afsluitvlak. Vastgestelde degeneratie en zelfdoorsnijding geven `Invalid` zonder bruikbaar lichaam.
+4. De namen `start`, `end`, `start:A→B`, `end:A→B` en `swept:A→B` gebruiken de eerste omloop als naamruimte. De laatste eindrand in dit voorbeeld bewaart de werkelijke bron `tip` met E en F. De mantel bewaart alle verbonden bronsegmenten. Wie alleen de laatste bron vervangt, maakt de opgeslagen verwijzing naar de eindrand ongeldig, zelfs als de B-rep gelijk blijft. Een meervoudige mantel is dubbelzinnig voor een enkelvoudige selectie. De [documentproef](../product/cli/tests/loft.rs) controleert dit naast opslag, vervolgwerk en publicatie.

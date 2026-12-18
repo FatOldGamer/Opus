@@ -91,6 +91,8 @@ jobs:
           python -B contracts/featurelaag1/circular/run.py --replay "$env:RUNNER_TEMP/circular.json"
           python -B contracts/featurelaag1/sweep/run.py $kernelWorker --out "$env:RUNNER_TEMP/sweep.json"
           python -B contracts/featurelaag1/sweep/run.py --replay "$env:RUNNER_TEMP/sweep.json"
+          python -B contracts/featurelaag1/loft/run.py $kernelWorker --out "$env:RUNNER_TEMP/loft.json"
+          python -B contracts/featurelaag1/loft/run.py --replay "$env:RUNNER_TEMP/loft.json"
           python -B contracts/worker_acceptance.py "$env:RUNNER_TEMP/worker-acceptance" --target $release --worker $kernelWorker
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
@@ -116,6 +118,7 @@ jobs:
             ${{ runner.temp }}/linear.json
             ${{ runner.temp }}/circular.json
             ${{ runner.temp }}/sweep.json
+            ${{ runner.temp }}/loft.json
             ${{ runner.temp }}/worker-acceptance/
             ${{ runner.temp }}/geometry/
   asan:

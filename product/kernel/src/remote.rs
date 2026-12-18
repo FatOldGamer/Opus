@@ -910,7 +910,7 @@ impl Engine {
                     h.task,
                     Task::Box(..) | Task::Sweep(..) | Task::Prism(..) | Task::Restore
                 ))
-            || matches!(&h.task, Task::Registered(_, schema, _, _) if (schema.lineage==Some(crate::registry::Lineage::Profile)) != h.parent.is_none())
+            || matches!(&h.task, Task::Registered(_, schema, _, _) if schema.is_root() != h.parent.is_none())
             || !other.is_empty()
             || (image.is_empty() == matches!(h.task, Task::Restore))
         {
@@ -1266,6 +1266,43 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
         proof
     );
     assert!(Occt.measure(&pipe).unwrap().valid);
+    let profiles = [0., 4., 9.]
+        .into_iter()
+        .enumerate()
+        .map(|(i, z)| {
+            let names = ["A", "B", "C", "D"].map(String::from);
+            let k = 1. + i as f64;
+            crate::registry::SectionInput {
+                id: format!("section-{i}"),
+                start: "A".into(),
+                links: if i == 0 {
+                    vec![]
+                } else {
+                    names.clone().map(|s| [s.clone(), s]).to_vec()
+                },
+                points: names
+                    .into_iter()
+                    .zip([[0., 0., z], [k, 0., z], [k, k, z], [0., k, z]])
+                    .collect(),
+            }
+        })
+        .collect();
+    let sections = crate::registry::available()
+        .unwrap()
+        .bind_sections("skin", "opus.loft", 1, Default::default(), profiles)
+        .unwrap();
+    let skin = Occt.apply(None, &sections).unwrap();
+    let saved = (Occt.serialize(&skin).unwrap(), skin.ports().unwrap());
+    KILL_ON_SEND.set(true);
+    assert!(matches!(
+        Occt.serialize(&skin),
+        Err(KernelError::WorkerExited(_))
+    ));
+    assert_eq!(
+        (Occt.serialize(&skin).unwrap(), skin.ports().unwrap()),
+        saved
+    );
+    assert!(Occt.measure(&skin).unwrap().valid);
     let next = Occt.apply(Some(&restored), &op).unwrap();
     assert!(Occt.measure(&next).unwrap().valid);
     assert_ne!(Occt.serialize(&next).unwrap(), bytes);

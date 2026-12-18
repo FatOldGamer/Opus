@@ -156,6 +156,32 @@ impl Table {
         }
     }
 
+    /// Port names stay in the coordinate system of the first contour.
+    /// End selections track their actual section. Walls also track the
+    /// chosen correspondence, even when swapping IDs leaves geometry equal.
+    pub fn set_sections(&mut self, sections: &[(String, Vec<String>)]) -> Option<()> {
+        let (_, base) = sections.first()?;
+        let positions: BTreeMap<_, _> = base.iter().enumerate().map(|(i, id)| (id, i)).collect();
+        for port in self.0.values_mut() {
+            for source in &mut port.provenance {
+                let rows = match source.role {
+                    Role::Swept => sections,
+                    Role::Bottom | Role::CapBottom => sections.get(..1)?,
+                    Role::Top | Role::CapTop => sections.get(sections.len().checked_sub(1)?..)?,
+                };
+                let mut ids = Vec::new();
+                for (id, names) in rows {
+                    ids.push(id.clone());
+                    for point in &source.entities {
+                        ids.push(names.get(*positions.get(point)?)?.clone());
+                    }
+                }
+                source.entities = ids;
+            }
+        }
+        Some(())
+    }
+
     pub fn set_source(&mut self, id: &str) {
         for name in self.0.values_mut() {
             for p in &mut name.provenance {

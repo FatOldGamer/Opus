@@ -36,6 +36,7 @@ impl Providers {
             (linear_descriptor(), linear as Handler),
             (circular_descriptor(), circular as Handler),
             (sweep_descriptor(), sweep as Handler),
+            (loft_descriptor(), loft as Handler),
         ])
     }
 
@@ -61,6 +62,21 @@ impl Providers {
             .copied()
             .ok_or(Error::InvalidArgument)
     }
+}
+
+fn loft_descriptor() -> Descriptor {
+    Descriptor {
+        name: "opus.loft".into(),
+        version: 1,
+        ports: BTreeMap::new(),
+        lineage: Some(crate::registry::Lineage::Sections),
+    }
+}
+
+fn loft(_parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let rows: Vec<Vec<[f64; 3]>> =
+        serde_json::from_value(args["sections"].clone()).map_err(|_| Error::InvalidArgument)?;
+    Shape::loft(&rows)
 }
 
 fn sweep_descriptor() -> Descriptor {

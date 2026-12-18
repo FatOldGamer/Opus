@@ -1,0 +1,46 @@
+{
+  "operation": {
+    "kind": "opus.loft",
+    "version": 1,
+    "parent": null,
+    "owner": "opus.occt",
+    "parameters": {
+      "sections": [
+        [
+          [
+            0,
+            0,
+            3
+          ],
+          [
+            6,
+            0,
+            3
+          ],
+          [
+            2,
+            4,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            2,
+            12
+          ],
+          [
+            16,
+            2,
+            12
+          ],
+          [
+            8,
+            10,
+            12
+          ]
+        ]
+      ]
+    }
+  }
+}

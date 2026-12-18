@@ -1,0 +1,9 @@
+{
+  "operation": {
+    "kind": "opus.loft",
+    "version": 1,
+    "parent": null,
+    "owner": "opus.occt",
+    "parameters": {}
+  }
+}

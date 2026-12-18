@@ -55,6 +55,8 @@ pub enum Lineage {
     Pattern,
     /// A source with a local sketch, path, cap pair and walls per segment.
     Profile,
+    /// Ordered, explicitly paired contours. Their IDs stay in the document owner.
+    Sections,
 }
 
 pub type Path = Vec<Vec<[f64; 3]>>;
@@ -66,10 +68,105 @@ pub struct ProfileInput<'a> {
     pub path: &'a [Vec<[f64; 3]>],
 }
 
+/// One loop in drawing order. Each link maps the start of an incoming
+/// segment to the start of its corresponding segment on this loop.
+pub struct SectionInput {
+    pub id: String,
+    pub points: Vec<(String, [f64; 3])>,
+    pub start: String,
+    pub links: Vec<[String; 2]>,
+}
+
+enum RootInput<'a> {
+    Path(ProfileInput<'a>),
+    Sections(Vec<SectionInput>),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Source {
     pub entities: Vec<String>,
     pub points: Vec<[f64; 2]>,
+    pub sections: Vec<(String, Vec<String>)>,
+}
+
+fn sections_values(value: &Value) -> bool {
+    let Some(rows) = value.as_array().filter(|v| (2..=32).contains(&v.len())) else {
+        return false;
+    };
+    let Some(count) = rows[0]
+        .as_array()
+        .map(Vec::len)
+        .filter(|n| (3..=256).contains(n))
+    else {
+        return false;
+    };
+    rows.iter().all(|row| {
+        row.as_array().is_some_and(|points| {
+            points.len() == count
+                && points.iter().all(|p| {
+                    p.as_array().is_some_and(|xyz| {
+                        xyz.len() == 3 && xyz.iter().all(|v| v.as_f64().is_some_and(f64::is_finite))
+                    })
+                })
+        })
+    })
+}
+
+fn paired_sections(rows: Vec<SectionInput>, args: &mut Value) -> Result<Source, RegistryError> {
+    use std::collections::BTreeSet;
+    let invalid = || RegistryError::InvalidDescriptor("section_correspondence".into());
+    if !(2..=32).contains(&rows.len()) {
+        return Err(invalid());
+    }
+    let sides = rows[0].points.len();
+    let mut ids = BTreeSet::new();
+    let mut sections: Vec<(String, Vec<String>)> = Vec::new();
+    let mut contours = Vec::new();
+    for mut row in rows {
+        if !(3..=256).contains(&sides)
+            || row.points.len() != sides
+            || row.id.trim().is_empty()
+            || !ids.insert(row.id.clone())
+            || row.points.iter().any(|(id, _)| id.trim().is_empty())
+            || row
+                .points
+                .iter()
+                .map(|(id, _)| id)
+                .collect::<BTreeSet<_>>()
+                .len()
+                != sides
+        {
+            return Err(invalid());
+        }
+        let start = row
+            .points
+            .iter()
+            .position(|(id, _)| id == &row.start)
+            .ok_or_else(invalid)?;
+        row.points.rotate_left(start);
+        let (names, xyz): (Vec<_>, Vec<_>) = row.points.into_iter().unzip();
+        if let Some((_, previous)) = sections.last() {
+            let links: BTreeMap<_, _> = row.links.iter().map(|[a, b]| (a, b)).collect();
+            if row.links.len() != sides
+                || previous
+                    .iter()
+                    .zip(&names)
+                    .any(|(a, b)| links.get(a) != Some(&b))
+            {
+                return Err(invalid());
+            }
+        } else if !row.links.is_empty() {
+            return Err(invalid());
+        }
+        sections.push((row.id, names));
+        contours.push(xyz);
+    }
+    args["sections"] = serde_json::json!(&contours);
+    Ok(Source {
+        entities: sections[0].1.clone(),
+        points: contours[0].iter().map(|&[x, y, _]| [x, y]).collect(),
+        sections,
+    })
 }
 
 fn profile_values(profile: &Value, path: &Value) -> bool {
@@ -110,6 +207,9 @@ pub struct Descriptor {
 }
 
 impl Descriptor {
+    pub(crate) fn is_root(&self) -> bool {
+        matches!(self.lineage, Some(Lineage::Profile | Lineage::Sections))
+    }
     /// An alternative spelling of the existing single through cut, exposed
     /// solely by a worker registration. The feature layer knows no such name.
     pub fn through_hole() -> Self {
@@ -133,9 +233,13 @@ impl Descriptor {
 
     pub fn accepts(&self, args: &Value) -> bool {
         args.as_object().is_some_and(|values| {
-            let profile = self.lineage == Some(Lineage::Profile);
-            self.ports.len() + if profile { 2 } else { 0 } == values.len()
-                && (!profile || profile_values(&args["profile"], &args["path"]))
+            let extra = match self.lineage {
+                Some(Lineage::Profile) if profile_values(&args["profile"], &args["path"]) => 2,
+                Some(Lineage::Sections) if sections_values(&args["sections"]) => 1,
+                Some(Lineage::Sections | Lineage::Profile) => return false,
+                _ => 0,
+            };
+            self.ports.len() + extra == values.len()
                 && self.ports.keys().all(|key| {
                     values
                         .get(key)
@@ -206,6 +310,20 @@ impl Invocation {
     pub fn args(&self) -> &Value {
         &self.args
     }
+
+    /// Preview ordered connectors without scheduling native geometry.
+    pub fn connectors(&self) -> Option<Vec<[[f64; 3]; 2]>> {
+        if self.descriptor().lineage != Some(Lineage::Sections) {
+            return None;
+        }
+        let contours: Path = serde_json::from_value(self.args["sections"].clone()).ok()?;
+        Some(
+            contours
+                .windows(2)
+                .flat_map(|w| w[0].iter().zip(&w[1]).map(|(&a, &b)| [a, b]))
+                .collect(),
+        )
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -228,6 +346,8 @@ impl Registry {
             || (descriptor.lineage == Some(Lineage::Profile)
                 && (descriptor.ports.contains_key("profile")
                     || descriptor.ports.contains_key("path")))
+            || (descriptor.lineage == Some(Lineage::Sections)
+                && descriptor.ports.contains_key("sections"))
             || descriptor.ports.keys().any(|key| !ident(key))
         {
             return Err(RegistryError::InvalidDescriptor(descriptor.name));
@@ -289,6 +409,34 @@ impl Registry {
         values: BTreeMap<String, f64>,
         input: Option<ProfileInput<'_>>,
     ) -> Result<Operation, RegistryError> {
+        self.bind_root(feature, name, version, values, input.map(RootInput::Path))
+    }
+
+    pub fn bind_sections(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        values: BTreeMap<String, f64>,
+        sections: Vec<SectionInput>,
+    ) -> Result<Operation, RegistryError> {
+        self.bind_root(
+            feature,
+            name,
+            version,
+            values,
+            Some(RootInput::Sections(sections)),
+        )
+    }
+
+    fn bind_root(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        values: BTreeMap<String, f64>,
+        input: Option<RootInput<'_>>,
+    ) -> Result<Operation, RegistryError> {
         let route = self.lookup(name, version)?;
         if feature.is_empty() {
             return Err(RegistryError::InvalidDescriptor(feature.into()));
@@ -311,7 +459,20 @@ impl Registry {
                 .collect(),
         );
         let source = match (route.descriptor.lineage, input) {
-            (Some(Lineage::Profile), Some(p)) => {
+            (Some(Lineage::Sections), Some(RootInput::Sections(rows))) => {
+                let source = paired_sections(rows, &mut args)?;
+                if !route.descriptor.accepts(&args) {
+                    return Err(RegistryError::InvalidNumber("sections".into()));
+                }
+                Some(Arc::new(source))
+            }
+            (Some(Lineage::Sections), None) => {
+                return Err(RegistryError::MissingPort("sections".into()));
+            }
+            (_, Some(RootInput::Sections(_))) => {
+                return Err(RegistryError::UnknownPort("sections".into()));
+            }
+            (Some(Lineage::Profile), Some(RootInput::Path(p))) => {
                 if p.entities.len() != p.points.len()
                     || p.entities.iter().any(String::is_empty)
                     || p.entities
@@ -330,6 +491,7 @@ impl Registry {
                 Some(Arc::new(Source {
                     entities: p.entities.to_vec(),
                     points: p.points.to_vec(),
+                    sections: Vec::new(),
                 }))
             }
             (Some(Lineage::Profile), None) => {

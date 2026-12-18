@@ -72,6 +72,7 @@ struct PathSpan {
 }
 
 unsafe extern "C" {
+    fn opus_loft(xyz: *const [f64; 3], count: usize, n: usize, out: *mut *mut c_void) -> i32;
     fn opus_path_sweep(
         p: *const [f64; 2],
         n: usize,
@@ -308,6 +309,21 @@ impl Shape {
             opus_sweep(points.as_ptr(), points.len(), amount, revolve.into(), out)
         })
     }
+    /// Ordered sections. A column is one correspondence, never a nearest-point search.
+    pub fn loft(sections: &[Vec<[f64; 3]>]) -> Result<Self, Error> {
+        let count = sections.len();
+        let n = sections.first().map_or(0, Vec::len);
+        if !(2..=32).contains(&count)
+            || !(3..=256).contains(&n)
+            || sections.iter().any(|s| s.len() != n)
+        {
+            return Err(Error::InvalidArgument);
+        }
+        let points: Vec<_> = sections.iter().flatten().copied().collect();
+        // SAFETY: the two bounded dimensions describe exactly count * n contiguous
+        // XYZ triples. The call borrows them synchronously and returns an owned solid.
+        shape(|out| unsafe { opus_loft(points.as_ptr(), count, n, out) })
+    }
     pub fn path_sweep(
         profile: &[[f64; 2]],
         path: &[Vec<[f64; 3]>],
@@ -448,6 +464,61 @@ impl Shape {
             solids: m.solids,
             holes,
         })
+    }
+}
+
+#[cfg(test)]
+mod loft_tests {
+    use super::*;
+
+    fn rectangle(scale: f64, z: f64) -> Vec<[f64; 3]> {
+        vec![
+            [0., 0., z],
+            [4. * scale, 0., z],
+            [4. * scale, 3. * scale, z],
+            [0., 3. * scale, z],
+        ]
+    }
+
+    #[test]
+    fn loft_retains_explicit_correspondence_and_shared_edges() {
+        let mut top = rectangle(2., 18.);
+        top.rotate_left(1);
+        let sections = [rectangle(1., 0.), rectangle(2., 9.), top];
+        let body = Shape::loft(&sections).unwrap();
+        let m = body.measure().unwrap();
+        assert!(m.valid);
+        assert_eq!((m.faces, m.edges, m.solids), (10, 20, 1));
+        // 252 for the frustum, then 48 * 9 * integral((1-t)^2 + t^2, 0..1).
+        assert!((m.volume - 540.).abs() < 1e-7, "{}", m.volume);
+        let topology = body.topology().unwrap();
+        assert_eq!(topology.walls.len(), 4);
+        assert!(topology.walls.iter().all(|walls| walls.len() == 2));
+        let rail_end = body.witness(topology.ends[1][1].unwrap()).unwrap();
+        for (x, y) in rail_end.into_iter().zip([6., 6., 8., 3., 18.]) {
+            assert!((x - y).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn loft_blocks_collapse_between_sections_and_releases_cancelled_input() {
+        let mut high = rectangle(2., 9.);
+        high.rotate_left(2); // At 1/3 height all four rails meet.
+        let mut sections = [rectangle(1., 0.), high];
+        assert!(matches!(
+            Shape::loft(&sections),
+            Err(Error::InvalidArgument)
+        ));
+        sections[1].rotate_right(2);
+        let stop = AtomicBool::new(true);
+        assert!(with_cancel(&stop, || Shape::loft(&sections)).is_err());
+        let m = Shape::loft(&sections).unwrap().measure().unwrap();
+        assert!(m.valid && (m.volume - 252.).abs() < 1e-7);
+        sections[1].pop();
+        assert!(matches!(
+            Shape::loft(&sections),
+            Err(Error::InvalidArgument)
+        ));
     }
 }
 

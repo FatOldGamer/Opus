@@ -74,7 +74,7 @@ fn observe(hist: &History, pins: &Anchors) -> Result<Value> {
     Ok(json!({
         "measure":measure,"recomputed":hist.recomputed,"reused":hist.reused,
         "brep_sha256":digest(&e.brep),"bytes":e.brep.len(),
-        "metadata_sha256":digest(&metadata),"anchors":anchors
+        "metadata_sha256":digest(&metadata),"port_bytes":std::str::from_utf8(&metadata)?,"anchors":anchors
     }))
 }
 

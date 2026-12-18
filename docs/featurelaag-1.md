@@ -29,6 +29,8 @@ Kies een gesloten profiel en een aaneengesloten pad. Leg het beginpunt, de loopr
 
 ### Loft
 
+De eerste uitvoering gebruikt [geregistreerde doorsneden](OPW2.md#loft-met-rechte-verbindingslijnen). Het [onafhankelijke contract](../contracts/featurelaag1/loft/contract.md) toetst de verbindingsranden, tussenprofielen en de herkomst van de mantelvlakken.
+
 Selecteer minstens twee gesloten doorsneden in de gewenste volgorde. Leg per doorsnede de startpositie en de overeenkomstige segmenten vast. De voorvertoning toont de verbindingslijnen. Ontbreekt een eenduidige koppeling, laat de ontwerper die herstellen vóór de opbouw. Bij twee evenwijdige, overeenkomstige doorsneden met rechte verbindingslijnen, beginoppervlakte 12 mm², eindschaal 2 en hoogte 9 mm bedraagt de inhoud 252 mm³. Een verplaatsing van het eindprofiel verschuift de middendoorsnede met de helft van die verplaatsing.
 
 ## Materiaal wijzigen
