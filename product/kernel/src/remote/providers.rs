@@ -1,0 +1,227 @@
+//! Worker-private operation table. An advertised operation and its implementation
+//! are installed together before the first message. No handles leave this module.
+use super::{Descriptor, OWNER, Registry, part::Shape};
+use crate::registry::RegistryError;
+use opus_occt_sys::Error;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+type Handler = fn(&Shape, &Value, bool) -> Result<Shape, Error>;
+
+pub(super) struct Providers {
+    descriptors: Registry,
+    handlers: BTreeMap<String, Handler>,
+}
+
+impl Providers {
+    fn new(
+        entries: impl IntoIterator<Item = (Descriptor, Handler)>,
+    ) -> Result<Self, RegistryError> {
+        let mut descriptors = Registry::default();
+        let mut handlers = BTreeMap::new();
+        for (schema, handler) in entries {
+            descriptors.register(OWNER, schema.clone())?;
+            handlers.insert(schema.name, handler);
+        }
+        Ok(Self {
+            descriptors,
+            handlers,
+        })
+    }
+
+    pub(super) fn deployed() -> Result<Self, RegistryError> {
+        Self::new([
+            (Descriptor::through_hole(), through_hole as Handler),
+            (mirror_descriptor(), mirror as Handler),
+            (linear_descriptor(), linear as Handler),
+            (circular_descriptor(), circular as Handler),
+        ])
+    }
+
+    pub(super) fn schemas(&self) -> Vec<Descriptor> {
+        self.descriptors.entries().map(|(_, d)| d.clone()).collect()
+    }
+
+    pub(super) fn resolve(
+        &self,
+        owner: &str,
+        schema: &Descriptor,
+        args: &Value,
+    ) -> Result<Handler, Error> {
+        let declared = self
+            .descriptors
+            .descriptor(&schema.name, schema.version)
+            .map_err(|_| Error::InvalidArgument)?;
+        if owner != OWNER || schema != declared || !declared.accepts(args) {
+            return Err(Error::InvalidArgument);
+        }
+        self.handlers
+            .get(&schema.name)
+            .copied()
+            .ok_or(Error::InvalidArgument)
+    }
+}
+
+fn circular_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.circular-pattern".into(),
+        version: 1,
+        ports: [
+            ("x", Unit::Length),
+            ("y", Unit::Length),
+            ("z", Unit::Length),
+            ("dx", Unit::Scalar),
+            ("dy", Unit::Scalar),
+            ("dz", Unit::Scalar),
+            ("angle", Unit::Angle),
+            ("count", Unit::Scalar),
+        ]
+        .into_iter()
+        .map(|(k, unit)| (k.into(), unit))
+        .collect(),
+        lineage: Some(Lineage::Pattern),
+    }
+}
+
+fn circular(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let v = |name| {
+        args.get(name)
+            .and_then(Value::as_f64)
+            .ok_or(Error::InvalidArgument)
+    };
+    let count = crate::registry::position_count(args).ok_or(Error::InvalidArgument)?;
+    body.circular_pattern(
+        [v("x")?, v("y")?, v("z")?],
+        [v("dx")?, v("dy")?, v("dz")?],
+        v("angle")?,
+        count,
+    )
+}
+
+fn linear_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.linear-pattern".into(),
+        version: 1,
+        ports: [
+            ("dx", Unit::Scalar),
+            ("dy", Unit::Scalar),
+            ("dz", Unit::Scalar),
+            ("step", Unit::Length),
+            ("count", Unit::Scalar),
+        ]
+        .into_iter()
+        .map(|(k, unit)| (k.into(), unit))
+        .collect(),
+        lineage: Some(Lineage::Pattern),
+    }
+}
+
+fn linear(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let v = |name| {
+        args.get(name)
+            .and_then(Value::as_f64)
+            .ok_or(Error::InvalidArgument)
+    };
+    let count = crate::registry::position_count(args).ok_or(Error::InvalidArgument)?;
+    body.linear_pattern([v("dx")?, v("dy")?, v("dz")?], v("step")?, count)
+}
+
+fn mirror_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.mirror-body".into(),
+        version: 1,
+        ports: [
+            ("x", Unit::Length),
+            ("y", Unit::Length),
+            ("z", Unit::Length),
+            ("nx", Unit::Scalar),
+            ("ny", Unit::Scalar),
+            ("nz", Unit::Scalar),
+            ("keep", Unit::Scalar),
+        ]
+        .into_iter()
+        .map(|(k, unit)| (k.into(), unit))
+        .collect(),
+        lineage: Some(Lineage::Replica),
+    }
+}
+
+fn mirror(body: &Shape, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let v = |name| {
+        args.get(name)
+            .and_then(Value::as_f64)
+            .ok_or(Error::InvalidArgument)
+    };
+    let keep = match v("keep")? {
+        0. => false,
+        1. => true,
+        _ => return Err(Error::InvalidArgument),
+    };
+    body.mirror(
+        [v("x")?, v("y")?, v("z")?],
+        [v("nx")?, v("ny")?, v("nz")?],
+        keep,
+    )
+}
+
+fn through_hole(body: &Shape, args: &Value, local: bool) -> Result<Shape, Error> {
+    let value = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_f64)
+            .ok_or(Error::InvalidArgument)
+    };
+    body.cut(
+        &[[value("x")?, value("y")?]],
+        value("diameter")?,
+        None,
+        local,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::Unit;
+    use serde_json::json;
+
+    #[test]
+    fn registration_is_atomic_and_binds_the_actual_handler() {
+        let mut d = Descriptor::through_hole();
+        d.name = "third.party".into();
+        d.version = 3;
+        let entry = (d.clone(), through_hole as Handler);
+        assert!(matches!(
+            Providers::new([entry.clone(), entry.clone()]),
+            Err(RegistryError::DuplicateOwner(_))
+        ));
+        let providers = Providers::new([entry]).unwrap();
+        assert_eq!(providers.schemas(), vec![d.clone()]);
+        let args = json!({"x":2.,"y":1.,"diameter":1.});
+        let handler = providers.resolve(OWNER, &d, &args).unwrap();
+        assert!(std::ptr::fn_addr_eq(handler, through_hole as Handler));
+        assert!(providers.resolve("elsewhere", &d, &args).is_err());
+        assert!(
+            providers
+                .resolve(OWNER, &Descriptor::through_hole(), &args)
+                .is_err()
+        );
+        assert!(
+            providers
+                .resolve(OWNER, &d, &json!({"x":2.,"y":1.}))
+                .is_err()
+        );
+        assert!(
+            providers
+                .resolve(OWNER, &d, &json!({"x":2.,"y":1.,"diameter":1.,"z":0}))
+                .is_err()
+        );
+        d.version += 1;
+        assert!(providers.resolve(OWNER, &d, &args).is_err());
+        d.version -= 1;
+        d.ports.insert("x".into(), Unit::Angle);
+        assert!(providers.resolve(OWNER, &d, &args).is_err());
+    }
+}

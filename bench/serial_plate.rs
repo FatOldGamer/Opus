@@ -38,11 +38,11 @@ impl<K: Kernel<Body = Body>> Kernel for Probe<K> {
     fn identity(&self) -> opus_kernel::KernelIdentity {
         self.kernel.identity()
     }
-    fn distinct(&self, a: &Body, b: &Body) -> bool {
-        let different = self.kernel.distinct(a, b);
+    fn try_distinct(&self, a: &Body, b: &Body) -> std::result::Result<bool, KernelError> {
+        let different = self.kernel.try_distinct(a, b)?;
         self.shortcuts
             .set(self.shortcuts.get() + usize::from(different));
-        different
+        Ok(different)
     }
     fn box_brep(&self, d: [f64; 3]) -> std::result::Result<Vec<u8>, KernelError> {
         self.kernel.box_brep(d)
@@ -56,6 +56,18 @@ impl<K: Kernel<Body = Body>> Kernel for Probe<K> {
         self.cuts
             .set(self.cuts.get() + usize::from(body.localized_cut()));
         Ok(body)
+    }
+    fn apply_plan(
+        &self,
+        parent: Option<&Body>,
+        steps: &[(&str, &Operation, Option<&Body>)],
+    ) -> std::result::Result<Option<Vec<Body>>, KernelError> {
+        let result = self.kernel.apply_plan(parent, steps)?;
+        if let Some(bodies) = &result {
+            self.cuts
+                .set(self.cuts.get() + bodies.iter().filter(|b| b.localized_cut()).count());
+        }
+        Ok(result)
     }
     fn measure(&self, body: &Body) -> std::result::Result<Measurement, KernelError> {
         self.kernel.measure(body)

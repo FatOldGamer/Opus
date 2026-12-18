@@ -262,11 +262,15 @@ fn stage_payload(
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let stage = tempfile::Builder::new()
-        .prefix(".opus-")
-        .suffix(".tmp")
-        .tempfile_in(dir)?
-        .into_temp_path();
+    let mut temporary = tempfile::Builder::new();
+    temporary.prefix(".opus-").suffix(".tmp");
+    #[cfg(unix)]
+    if !path.try_exists()? {
+        use std::os::unix::fs::PermissionsExt;
+        // Apply the directory defaults and the actual process umask at creation.
+        temporary.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let stage = temporary.tempfile_in(dir)?.into_temp_path();
     let checksum = format!("{:x}", Sha256::digest(payload));
     {
         let mut db = Connection::open_with_flags(&stage, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
@@ -300,6 +304,106 @@ fn stage_payload(
         db.close().map_err(|(_, e)| Error::from(e))?;
     }
     before_publish()?;
-    stage.persist(path).map_err(|e| Error::from(e.error))?;
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => {
+            #[cfg(unix)]
+            std::fs::set_permissions(&stage, meta.permissions())?;
+            #[cfg(windows)]
+            {
+                let ready = stage.keep().map_err(|e| Error::from(e.error))?;
+                let ready = tempfile::TempPath::try_from_path(ready)?;
+                publish_windows(path, &ready, opus_files_sys::replace)?;
+                return Ok(());
+            }
+            #[cfg(not(windows))]
+            stage.persist(path).map_err(|e| Error::from(e.error))?;
+        }
+        Ok(_) => return Err(Error::from(io::Error::from(io::ErrorKind::InvalidInput))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            stage
+                .persist_noclobber(path)
+                .map_err(|e| Error::from(e.error))?;
+        }
+        Err(e) => return Err(Error::from(e)),
+    }
     Ok(())
+}
+
+#[cfg(windows)]
+fn publish_windows(
+    path: &Path,
+    stage: &Path,
+    mut replace: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<(), Error> {
+    use std::{fs, time::Duration};
+    // Only retry a sharing conflict or ERROR_UNABLE_TO_REMOVE_REPLACED.
+    // Never use a weaker replacement primitive or ignore a security error.
+    fn proof(file: &Path) -> Result<[u8; 32], Error> {
+        if !fs::symlink_metadata(file)?.is_file() {
+            return Err(Error::Changed);
+        }
+        let mut h = Sha256::new();
+        io::copy(&mut fs::File::open(file)?, &mut h)?;
+        Ok(h.finalize().into())
+    }
+    let prior = (proof(path)?, proof(stage)?);
+    let mut waits = [8, 24, 64].into_iter();
+    loop {
+        match replace(path, stage) {
+            Ok(()) => return Ok(()),
+            Err(e) if matches!(e.raw_os_error(), Some(32 | 1175)) => {
+                let Some(ms) = waits.next() else {
+                    return Err(e.into());
+                };
+                std::thread::sleep(Duration::from_millis(ms));
+                if prior != (proof(path)?, proof(stage)?) {
+                    return Err(Error::Changed);
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn retry_only_while_both_files_match() {
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let dest = temp.path().join("old.opus");
+    let ready = temp.path().join("stage.opus");
+    fs::write(&dest, b"old").unwrap();
+    fs::write(&ready, b"new").unwrap();
+    let mut calls = 0;
+    publish_windows(&dest, &ready, |_, _| {
+        calls += 1;
+        if calls == 1 {
+            Err(io::Error::from_raw_os_error(1175))
+        } else {
+            Ok(())
+        }
+    })
+    .unwrap();
+    assert_eq!(calls, 2);
+    for code in [5, 32, 1175] {
+        let mut attempts = 0;
+        assert!(matches!(
+            publish_windows(&dest, &ready, |_, _| {
+                attempts += 1;
+                Err(io::Error::from_raw_os_error(code))
+            }),
+            Err(Error::Io(_))
+        ));
+        assert_eq!(attempts, if code == 5 { 1 } else { 4 });
+    }
+    for file in [&dest, &ready] {
+        let mut calls = 0;
+        let result = publish_windows(&dest, &ready, |_, _| {
+            calls += 1;
+            fs::write(file, b"edit")?;
+            Err(io::Error::from_raw_os_error(1175))
+        });
+        assert!(matches!(result, Err(Error::Changed)));
+        assert_eq!(calls, 1);
+    }
 }

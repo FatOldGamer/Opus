@@ -69,6 +69,7 @@ impl Table {
             operation: kind,
             role,
             entities,
+            lineage: vec![],
         };
         // Cyclic changes to the first point do not change the cap's source.
         let first = ids.iter().enumerate().min_by_key(|(_, id)| *id)?.0;
@@ -199,6 +200,181 @@ impl Table {
             next.insert(key.clone(), port);
         }
         Some(Self(next))
+    }
+
+    /// One selected original remains one selected original, even when many
+    /// images are generated. Preserve the full sibling list only on the source
+    /// and store a single generation link on each child (linear space).
+    pub fn pattern<'a>(
+        &self,
+        origin: super::Derivation,
+        count: usize,
+        mut change: impl FnMut(usize) -> Option<Change<'a>>,
+        mut is_kind: impl FnMut(usize, bool) -> bool,
+    ) -> Option<Self> {
+        if count < 2 {
+            return None;
+        }
+        let mut next = NamedPorts::new();
+        // Aliases may name the same member, but distinct positions and sources
+        // must never claim the same target, including the retained positions.
+        let mut claims = BTreeMap::new();
+        for (key, old) in &self.0 {
+            let edge = old.provenance.first()?.role.is_edge();
+            let links = old
+                .indices
+                .iter()
+                .map(|&[id, dir]| {
+                    let h = change(id)?;
+                    let [retained, _] = h.retained?;
+                    if h.deleted || !h.modified.is_empty() || h.generated.len() != count - 1 {
+                        return None;
+                    }
+                    Some((id, [retained, dir], h.generated))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            for position in 0..count {
+                let mut port = NamedPort {
+                    indices: Vec::with_capacity(links.len()),
+                    history: Vec::with_capacity(links.len()),
+                    witness: vec![],
+                    provenance: old.provenance.clone(),
+                    status: old.status,
+                };
+                if position > 0 {
+                    for p in &mut port.provenance {
+                        p.lineage.push(super::Derivation {
+                            position: Some(position),
+                            ..origin.clone()
+                        });
+                    }
+                }
+                for &(id, retained, images) in &links {
+                    let target = if position == 0 {
+                        retained
+                    } else {
+                        images[position - 1]
+                    };
+                    if !is_kind(target[0], edge)
+                        || claims
+                            .insert(target[0], (id, position))
+                            .is_some_and(|prior| prior != (id, position))
+                    {
+                        return None;
+                    }
+                    port.indices.push(target);
+                    port.history.push(HistoryRecord {
+                        deleted: false,
+                        retained: true,
+                        modified: vec![],
+                        generated: if position == 0 {
+                            images.to_vec()
+                        } else {
+                            vec![target]
+                        },
+                    });
+                }
+                let name = RefId::pattern(&origin.feature, position, key).name;
+                if next.insert(name, port).is_some() {
+                    return None;
+                }
+            }
+        }
+        Some(Self(next))
+    }
+
+    /// Apply a total, one-to-one history. Generated copies must not make
+    /// the retained original ambiguous. A second alias gives each image its
+    /// own identity without losing the source's pinned identity on movement.
+    pub fn replicate<'a>(
+        &self,
+        origin: super::Derivation,
+        mut change: impl FnMut(usize) -> Option<Change<'a>>,
+        mut is_kind: impl FnMut(usize, bool) -> bool,
+    ) -> Option<Self> {
+        let mut next = NamedPorts::new();
+        let mut mode = None;
+        let mut owners = BTreeMap::new();
+        let mut retained = BTreeSet::new();
+        let mut existing = BTreeSet::new();
+        for (key, old) in &self.0 {
+            let edge = old.provenance.first()?.role.is_edge();
+            let mut original = Vec::new();
+            let mut image = Vec::new();
+            let mut history = Vec::new();
+            for &[id, dir] in &old.indices {
+                let relation = change(id)?;
+                let keep = relation.retained.is_some();
+                if relation.deleted || mode.replace(keep).is_some_and(|m| m != keep) {
+                    return None;
+                }
+                let target = match (relation.retained, relation.modified, relation.generated) {
+                    (None, [mapped], []) => *mapped,
+                    (Some([index, _]), [], [mapped]) if is_kind(index, edge) => {
+                        retained.insert(index);
+                        original.push([index, dir]);
+                        *mapped
+                    }
+                    _ => return None,
+                };
+                if !is_kind(target[0], edge)
+                    || owners
+                        .insert(target[0], id)
+                        .is_some_and(|prior| prior != id)
+                {
+                    return None;
+                }
+                history.push(HistoryRecord {
+                    deleted: false,
+                    retained: keep,
+                    modified: relation.modified.to_vec(),
+                    generated: relation.generated.to_vec(),
+                });
+                image.push(target);
+            }
+            let mut source = NamedPort {
+                indices: if original.is_empty() {
+                    image.clone()
+                } else {
+                    original
+                },
+                status: old.status,
+                history,
+                witness: vec![],
+                provenance: old.provenance.clone(),
+            };
+            // Preserve all existing names. Create only one additional alias
+            // for a previous alias of a moved member, never a doubling chain.
+            if next.insert(key.clone(), source.clone()).is_some() {
+                return None;
+            }
+            let covered = !existing.insert(old.indices.clone());
+            if mode == Some(false) && key.starts_with("derived:") && covered {
+                continue;
+            }
+            source.indices = image;
+            for p in &mut source.provenance {
+                p.lineage.push(origin.clone());
+            }
+            let name = RefId::derived(&origin.feature, key).name;
+            if next.insert(name, source).is_some() {
+                return None;
+            }
+        }
+        if owners.keys().any(|k| retained.contains(k)) {
+            return None;
+        }
+        Some(Self(next))
+    }
+
+    /// Order of the first observation of each member in `measure`.
+    pub fn members(&self) -> Vec<Member> {
+        let mut seen = BTreeSet::new();
+        self.0
+            .values()
+            .flat_map(|p| p.indices.iter().copied())
+            .filter(|m| seen.insert(*m))
+            .collect()
     }
 
     pub fn measure<E>(

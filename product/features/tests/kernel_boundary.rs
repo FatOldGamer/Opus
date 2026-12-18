@@ -65,6 +65,7 @@ impl Kernel for Analytic {
                     operation: Primitive::Extrude,
                     role: Role::Top,
                     entities: entities[..2].to_vec(),
+                    lineage: Vec::new(),
                 }),
                 dimensions: [
                     profile[1][0] - profile[0][0],

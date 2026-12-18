@@ -265,6 +265,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "opus-files-sys"
+version = "0.1.0"
+
+[[package]]
 name = "opus-graph"
 version = "0.1.0"
 dependencies = [
@@ -279,6 +283,7 @@ dependencies = [
  "opus-occt-sys",
  "opus-references",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -316,6 +321,7 @@ dependencies = [
 name = "opus-storage"
 version = "0.1.0"
 dependencies = [
+ "opus-files-sys",
  "rusqlite",
  "serde",
  "serde_json",

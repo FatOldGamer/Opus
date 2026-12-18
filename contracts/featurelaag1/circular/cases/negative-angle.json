@@ -1,0 +1,38 @@
+{
+  "source": {
+    "id": "plate",
+    "size_mm": [
+      8,
+      6,
+      2.75
+    ],
+    "bore_xy_mm": [
+      [
+        3,
+        1.5
+      ],
+      [
+        6,
+        4
+      ]
+    ],
+    "diameter_mm": 1
+  },
+  "operations": [
+    {
+      "kind": "opus.circular-pattern",
+      "version": 1,
+      "parent": "plate",
+      "parameters": {
+        "x": 8.5,
+        "y": -14,
+        "z": 3,
+        "dx": 0,
+        "dy": 0,
+        "dz": 1,
+        "angle": -60,
+        "count": 6
+      }
+    }
+  ]
+}

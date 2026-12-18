@@ -1,0 +1,197 @@
+# OPW2 · contract tussen eigenaar en kernelwerker
+
+Documentversie 2.1, voor x86-64 little-endian. Versie 2.0 beschrijft de beschermde bouw van 17 december. Versie 2.1 voegt een verplichte startcontrole en uitbreidbare opdrachten toe aan dezelfde envelop. De producteigenaar beheert document, graaf, planning, versie, benoemde verwijzingen en publicatie. Eén lokaal kindproces beheert zijn eigen geometrie. Een uitvoerbaar programma mag in elke taal zijn geschreven. De leverancier levert het programma, de bibliotheken en het bijpassende profiel samen.
+
+## Verbinding
+
+De eigenaar start het programma zonder argumenten. Gebruik binaire stdin en stdout, log alleen op stderr, ook tijdens het starten. Eén verzoek tegelijk. Na ieder volledig antwoord flushen. Bij EOF sluit de werker. De eigenaar mag het kind beëindigen bij annulering of het verstrijken van de termijn. Een onvolledig antwoord publiceert niets. De eigenaar accepteert alleen meegeleverde, vertrouwde werkers.
+
+Beide richtingen bestaan per verzoek uit precies drie frames. Een frame begint met de vier ASCII-bytes `OPW2` (hex 4f 50 57 32), gevolgd door de inhoudslengte als unsigned 64-bit little-endian, dan exact zoveel bytes. Ook lege velden hebben een frame. Het eerste frame is UTF-8 JSON tot en met 67.108.864 bytes. Elk ander frame mag tot en met 1.073.741.824 bytes bevatten. Weiger een verkeerde markering, overschrijding, onbekend antwoord, onjuist volgnummer of onvolledig frame. Geen BOM, compressie of afsluitende regeleinden. Gebruik IEEE-754 binary64, eindige getallen, verliesvrije conversie naar en uit decimale JSON en exacte gehele getallen voor ID's. Geen omzetting van 64-bit ID's via double. Alle maten zijn mm en graden tenzij aangegeven.
+
+| Frame | Naar het kind | Naar de eigenaar |
+|---|---|---|
+| 1 | Aanvraagobject | Array `[seq,result]` |
+| 2 | Binaire opname alleen bij Restore | B-rep bij Bytes of opname bij Snapshot(true) |
+| 3 | Leeg | Topologie bij Shape of Plan1 |
+
+Voorbeeld van een eerste geometrieopdracht, na de startcontrole.
+
+```json
+{"key":["OCCT/8.0.1","BRepTools.Write/default",4502148214488346440],"seq":1,"parent":null,"other":null,"release":[],"task":{"Sweep":[[[0,0],[4,0],[4,3],[0,3]],2,false]}}
+```
+
+Het verwachte eerste antwoordframe is `[1,{"Shape":false}]`. Het tweede is leeg. Het derde bevat de hieronder beschreven gegevens. Het volume is 24 mm³, met zes vlakken, twaalf randen, één solid en nul gaten.
+
+- `key` is de exacte namespace van de geometrie, schrijver en de bits van de tolerantie als unsigned getal. Het getoonde OCCT-profiel gebruikt 10⁻⁷ mm. Een ander bewijsprofiel vergt een expliciet bijpassende eigenaar. Verander de naam van een schrijver nooit om een digest te laten passen.
+- `seq` is een positief, uniek verzoeknummer. Na Shape is het ook de onveranderlijke lokale vorm-ID. Bij herstel van een ontbrekende voorganger gebruikt de eigenaar dezelfde ID opnieuw voor dezelfde vorm. Nul is gereserveerd voor de startcontrole.
+- `release` bevat oude vorm-ID's die vóór uitvoering mogen verdwijnen. Onbekende vrijgaven zijn onschadelijk. Laat overige vormen intact, inclusief vormen waarvan een nieuwe afstamt. Een werker mag geen levende vorm eenzijdig verdringen.
+- `parent` verwijst naar de invoervorm of is null bij een wortel. `other` is de tweede ID bij Distinct, anders null. Een nummer heeft alleen betekenis in de afgesproken sessie. Nergens gaan native adressen over de verbinding.
+
+## Startcontrole 2.1
+
+Voor het eerste gebruik, ook na vervanging, stuurt de eigenaar een normale envelop met seq 0, lege release, null voor parent en other en task `"Describe"`. Beide binaire velden zijn leeg. Voorbeeld van antwoordframe 1 van het oorspronkelijke profiel, vóór toevoeging van de lichaamsspiegeling.
+
+```json
+[0,{"Catalogue":{"version":[2,1],"owner":"opus.occt","identity":["OCCT/8.0.1","BRepTools.Write/default",4502148214488346440],"operations":{"Box":1,"Sweep":1,"Prism":1,"Bisect":1,"Cut":1,"Finish":1,"Plane":1,"Witness":1,"Brep":1,"Validate":1,"Measure":1,"Snapshot":1,"Restore":1,"Properties":1,"Distinct":1},"extensions":[{"name":"opus.through-hole","version":1,"ports":{"diameter":"length","x":"length","y":"length"}}],"limits":[67108864,1073741824,4],"restrictions":["ordered-ccw-profile","one-parent","holes-xy-stock","witness-face-edge"],"plans":[1],"deltas":[1]}}]
+```
+
+De naam van de eigenaar is niet leeg. Bevestig exact versie en key. De limieten zijn respectievelijk de twee framelimieten en het toegestane aantal validatiedraden inclusief de aanroeper (1–4). De werker meldt per basisopdracht een positieve versie. De eigenaar kent versie 1. Een ontbrekende soort of onverenigbare versie is geen opdracht aan een andere werker. De huidige installatie heeft één uitvoerbaar profiel. Wisselen tussen kernels in dezelfde keten zou ook een gekwalificeerde overdracht van vorm en herkomst vereisen.
+
+Een uitbreidingsnaam bestaat uit ten minste twee door punten gescheiden ASCII-segmenten met letters, cijfers, `_` en `-`. Een poortnaam is één segment. Versie is een positief geheel getal van 32 bits. Iedere naam wordt éénmaal geregistreerd, met één eigenaar. Alle benoemde invoeren moeten precies eenmaal en eindig aanwezig zijn. Toegestane eenheden zijn `length`, `angle` en `scalar`. De aanroep bindt eigenaar, volledige descriptor en waarden. Na verlies van een werker moet het nieuwe aanbod dezelfde binding accepteren. Profiel 1 ondersteunt voor uitbreidingen één ouderlichaam zonder randanker en een Shape-antwoord met historie. De ingebouwde invoervormen behouden hun bestaande schrijfwijze.
+
+## Opdrachten en antwoorden
+
+Een taak zonder argumenten is een JSON-string. Anders is het een object met precies één sleutel. Eén argument is de waarde zelf, meerdere vormen een array in de volgorde hieronder. Antwoorden volgen dezelfde regel. Geen invoer kiest automatisch een kleinere maat of een andere bewerking.
+
+| Taak | Waarde en betekenis | Resultaat |
+|---|---|---|
+| Box | `[dx,dy,dz]` met positieve lengtes vanaf de oorsprong | `"Bytes"`, geen lokale vorm |
+| Sweep | `[p,h,r]` met p een tegen de klok in geordende XY-contour van minstens drie punten `[x,y]` zonder herhaald eindpunt. Positieve h is hoogte in +Z of bij r=true een hoek tot 360° rond +Y door de oorsprong | Shape |
+| Prism | `[p,h,[ox,oy,oz,ux,uy,uz,vx,vy,vz]]`. Eenheidsvectoren u en v loodrecht binnen 10⁻¹⁰. Extrusie langs u × v | Shape |
+| Bisect | Getal x, splits met vlak X=x, behoud beide delen | Shape |
+| Cut | `[centra,diameter,diepte,lokaal]`. Centra zijn XY-paren op voorraad met bekende bovenzijde. Snij in −Z. Null is doorlopend. Diameter en eventuele diepte positief. Lokaal staat een bewezen equivalente lokale snede toe | Shape |
+| Finish | `[maat,afschuinen,lid]`, positieve maat, true voor afschuinen, false voor afronden | Shape |
+| Registered | `[owner,descriptor,waarden,lokaal]`, descriptor gelijk aan de registratie. De werker ondersteunt de doorgaande boring en de hieronder beschreven lichaamsspiegeling | Shape |
+| Witness | Lijst leden in gewenste volgorde | `{"Witness":[[soort,maat,x,y,z],...]}`. Oppervlakte of lengte en zwaartepunt per vlak of rand |
+| Plane | Eén vlaklid | `{"Plane":[[x,y,z],[nx,ny,nz]]}`. Punt en uitwendige eenheidsnormaal van het vlak in de solid |
+| Properties | Geen | `{"Properties":P}` |
+| Validate | Gereserveerd aantal draden, inclusief aanroeper | `{"Value":bool}` voor geldigheid |
+| Measure | Als Validate | `{"Measured":[P,bool]}` |
+| Brep | Geen | `"Bytes"`, volledige niet-lege uitvoer van de overeengekomen schrijver |
+| Distinct | Geen. Vergelijk parent en other | `{"Value":true}` uitsluitend bij bewezen geometrisch verschil. False vereist vergelijking van exact bewijs |
+| Snapshot | Geen. Maak een procesonafhankelijke opname van parent | `{"Snapshot":true}` bij exact herstel, anders `{"Snapshot":false}` met lege bytes |
+| Restore | Geen. Lees de opname uit frame 2, zonder parent | Shape met dezelfde topologie en lokale vlag |
+
+P is `{"volume":24.0,"faces":6,"edges":12,"solids":1,"holes":[]}` voor het voorbeeld. Tel unieke vlakken, randen en solids. Holes bevat de lexicografisch gesorteerde drietallen [x,y,straal] van naar binnen gekeerde cilindervlakken over de volledige omtrek (2π minus hoogstens 10⁻⁸), waarvan de absolute z-component van de as ten minste 1 − 10⁻¹² is. Een cilindervlak is hier een geometrisch kenmerk, geen bewerkings-ID.
+
+`{"Shape":bool}` meldt of lokaal gesneden is. Een opname is privé voor één kernelprofiel. Een eigen werker mag Snapshot(false) gebruiken wanneer exacte transmissie ontbreekt. De eigenaar kan dan eerder geslaagde stappen reconstrueren. Bij een afwijkende topologie of snijroute weigert hij het resultaat. De gewone schrijverbytes, herkomst, selectie en referenties bepalen de gelijkheidspoort, ook als het bouwrecept het herstelpunt is.
+
+## Topologie in frame 3
+
+Versie 2 gebruikt volledige topologie. Byte 0 is 2 voor woorden van 16 bits little-endian of 0 voor 64-bit woorden op het huidige little-endian profiel. Alle woorden zijn unsigned en ongealigneerd. Gebruik de compacte vorm als alle woorden passen. De eigenaar vergelijkt de codering byte voor byte bij herstel. Er zijn geen opvulbytes. Verwerp afgeknotte lijsten, ongeldige indices, ontbrekende leden in een lijst en restbytes.
+
+1. Eén woord N > 0, dan N soortcodes in lidvolgorde. Index 1 is het eerste lid. Codes 0–7 zijn compound, compsolid, solid, shell, face, wire, edge en vertex. Ieder lid heeft één index binnen dit resultaat. Een lidverwijzing is twee woorden [index,oriëntatie]. Codes 0–3 zijn vooruit, omgekeerd, intern en extern. Alleen [0,0] geeft een ontbrekend optioneel lid aan.
+2. Eén woord S. Bij Sweep of Prism is S het aantal profielsegmenten plus één. Schrijf S paren van optionele lidverwijzingen voor begin en einde, eerst van het profielvlak en dan per segment in invoervolgorde. Schrijf vervolgens voor elk van de S−1 segmenten een lijst gegenereerde leden. Iedere lijst begint met het aantal, gevolgd door dat aantal lidverwijzingen. Bij S=0 ontbreken beide groepen.
+3. Eén woord H, dan H historieregels in de lidvolgorde van de voorganger, bij een sweep van het invoerprofiel. Iedere regel bevat een woord verwijderd (0 of 1), een optioneel behouden lid, een lijst gewijzigde leden en een lijst gegenereerde leden. Sorteer lijsten op index en oriëntatie. Een behouden lid sluit wijzigingen elders niet uit. De eigenaar kent de duurzame identiteit toe.
+
+## Deltaversie 1
+
+Een eigenaar die in het aanbod `deltas:[1]` ziet mag in het aanvraagobject `delta_from` opnemen met de positieve vorm-ID van de directe ouder. Bij losse Cut, Registered, Finish en Bisect, met dezelfde ID als parent. Bij Restore van een opgeslagen afgeleid resultaat is parent null en duidt delta_from de oorspronkelijke basis aan. De opname bevat zelf alle voor reproductie benodigde gegevens. Een wortel, een oude eigenaar of een werker zonder gedeelde deltaversie gebruikt de bestaande volledige codering. Een aangekondigde delta moet een delta leveren met precies de juiste voorganger en andersom. Verwerp een fout zonder tweede geometrische poging. Bij herstel moet de opname of het opnieuw uitgevoerde recept exact dezelfde topologiebytes en lokale vlag geven.
+
+Frame 3 begint met byte 0xD1 en de oorspronkelijke basis-ID als acht bytes little-endian. De volgende getallen zijn unsigned LEB128, kortst mogelijke codering van hoogstens vijf bytes per getal. N is het aantal leden van het resultaat en H het aantal leden van de voorganger, beide positief. Vervolgens komen H historieregels in de oorspronkelijke lidvolgorde vanaf 1. Een behouden lid erft het type van zijn bron. Positie en oriëntatie mogen veranderen. Het ontbreken van een behouden lid betekent op zichzelf geen bewezen verwijdering.
+
+| Code | Betekenis |
+|---|---|
+| 0 en 1 | Geen behouden lid en lege lijsten, verwijderd is respectievelijk onwaar of waar |
+| 2 | Volledige regel met verwijderd (0 of 1), optioneel behouden lid, gewijzigde lijst en gegenereerde lijst. Elk lid is 4 × doelindex plus oriëntatie. 0 markeert alleen een ontbrekend optioneel lid. Iedere lijst begint met de lengte |
+| 3 | Terugafstand k (1 tot 12) en herhalingslengte r (minstens 4). Neem r keer de eenvoudige code k regels terug, opnieuw toegepast op de huidige bronindex. Overlap is toegestaan. Code 2 mag nooit worden herhaald |
+| Vanaf 4 | Behouden lid zonder andere verandering. De laagste twee bits geven oriëntatie. Met z = (code − 4) gedeeld door 4, naar beneden afgerond, is de verschuiving bij even z gelijk aan z/2, bij oneven z gelijk aan −(z+1)/2 |
+
+Vul de nog ontbrekende lidtypen aan in stijgende doelvolgorde. Een getal 8 × (aantal − 1) + soort beschrijft 1 tot 128 opeenvolgende ontbrekende typen van dezelfde soort. Stop zodra alle N typen bekend zijn. De verzender kiest bij eenvoudige codes de eerste passende terugafstand met minstens vier herhalingen, neemt de langste reeks op die afstand en begint na iedere volledige regel met een leeg zoekvenster. Verwerp verkeerde basis, onmogelijke aantallen, indices buiten 1 tot en met N, conflicterende typen, onvolledige lijsten en restbytes. De gereconstrueerde historie heeft dezelfde betekenis als bij de volledige vertegenwoordiging. De ontvanger behoudt de oorspronkelijke bewijsroute voor B-reps en namen.
+
+## Foutgrens en compatibiliteit
+
+`"Invalid"`, `"Failed"` en `"Allocation"` geven respectievelijk ongeldige maten, mislukte bewerking en allocatiefout aan met lege binaire velden. Geen Shape bij weigering. De eigenaar bewaakt schrijven, lezen en procesuitgang. Hij beëindigt een vastgelopen werker en wacht op afsluiting vóór vrijgave. Herstel en nieuwe taak delen de grens van 180 s. De gefaalde opdracht wordt nooit stilzwijgend opnieuw uitgevoerd. De vorige revisie blijft intact.
+
+Een 2.0-client kan uitsluitend de oorspronkelijke taken gebruiken. Een 2.1-client weigert een 2.0-werker zonder startantwoord. Er is geen stil terugschakelen. Versie 2.1 gebruikt twee lijsten met positieve versienummers voor plannen en delta’s. Een niet-onderhandeld bericht wordt geweigerd. De huidige eigenaar kan plannen en delta’s van versie 1 gebruiken. Zonder gemeenschappelijke deltaversie zijn alleen losse bewerkingen met volledige topologie toegestaan.
+
+De [conformiteitsproef](../contracts/worker_acceptance.py) gebruikt een afzonderlijke tijdelijke installatie met dezelfde client, de kandidaat als werkprogramma en de 67 bestaande opdrachten. Het afwijkingenregister verzacht de orakels niet.
+
+## Planversie 1
+
+Een eigenaar mag een plan versturen bij gemeenschappelijke `plans:[1]` en `deltas:[1]` en alleen als ook de afzonderlijke taken van versie 1 zijn aangeboden. Bij een vergelijking is tevens Distinct vereist. Zonder planondersteuning maakt de eigenaar vóór verzending afzonderlijke opdrachten. Er is geen tweede poging na een fout.
+
+Het taakobject is `{"Plan1":[{"id":42,"against":12,"op":{"Cut":[[[8,7]],4,null,true]}},{"id":43,"against":13,"op":{"Bisect":6}}]}`. Er zijn één tot acht stappen met opeenvolgende, nieuwe positieve u64-ID's vanaf `seq`. De eerste invoer is de aanwezige `parent`, ook opgegeven in `delta_from`. Bij een nieuwe wortel zijn beide afwezig of null en begint het plan met een niet-roterende Sweep. In dat geval zijn er minstens twee stappen en geen vergelijkingen. Alle andere stappen zijn Cut of Bisect met hun gewone argumenten. De uitvoer van de vorige stap vormt de volgende invoer. `other` is null. De twee binaire invoervelden zijn leeg.
+
+Per stap is `against` null of de aanwezige ID van de vorige revisie van precies deze stap. De werker voert dezelfde Distinct uit op het nieuwe en oude lichaam. Alleen een bewezen verschil laat de werker doorgaan. Ontbreekt het bewijs bij een gevraagde vergelijking, dan eindigt het antwoord met de zojuist uitgevoerde stap. De eigenaar beslist daarna over de exacte vergelijking en eventueel hergebruik. Zonder gevraagde vergelijking mag de werker doorgaan en is het veld `distinct` onwaar.
+
+Bij succes is het resultaat `{"Plan1":[{"id":42,"against":12,"distinct":true,"local":true,"bytes":80},{"id":43,"against":13,"distinct":false,"local":false,"bytes":105}]}` met de werkelijke lengtes. Frame 2 blijft leeg, frame 3 bevat achtereenvolgens de opgegeven aantallen bytes. Alleen een nieuwe wortel heeft de volledige codering. Elke andere stap heeft een delta vanaf de directe voorganger. Valideer de hele volgorde, afbreekreden, vlaggen, lengtes, basis-ID's en topologie voordat de werker terug mag naar de pool. Elke vorm krijgt een afzonderlijk herstelrecept zonder vergelijkingsdoel.
+
+De stapfout `{"PlanError":[43,"Failed"]}` noemt de mislukte ID en een van `Invalid`, `Failed` en `Allocation`. Beide binaire velden blijven leeg. De werker voegt geen gedeeltelijk resultaat toe. Een fout, tijdsoverschrijding of annulering breekt het plan af. De 180 seconden gelden voor het hele bericht. Het hoofdproces blijft eigenaar van alle beslissingen in de graaf en controleert annulering op elke graafstap en vóór publicatie.
+
+## Uitvoering van ADR-012 in stap 4
+
+De host kiest de route per soort en versie uit de bij de start ontvangen catalogus. Per installatie is één uitvoerbaar profiel actief. Een tweede leverancier kan een eigen profiel leveren met dezelfde bewijsidentiteit en de vereiste basisopdrachten. Er is geen overdracht tussen twee verschillende kernels in één keten. De eerste geaccepteerde catalogus bindt de volledige procespool tot afsluiting, ook de volgorde van de lijsten. Bij een ander aanbod na verlies weigert de eigenaar de vervanging. Een onbekende beperking vereist expliciete ondersteuning voordat de eigenaar dat profiel kan gebruiken.
+
+De ingebouwde opdrachten van 2.1 behouden hun bestaande constructies in Rust en hun binaire protocol. Een toevoeging loopt via de open variant `Registered`. De werker registreert in één stap de unieke beschrijving en de uitvoerende functie. Hetzelfde register levert de catalogus en kiest de functie. De eigenaar bindt de poorten aan eenheden en waarden in het document. Een ontbrekende parameter, onbekende naam, verkeerde eenheid of conflicterende registratie blokkeert de aanroep. Het huidige uitbreidingsprofiel dient voor één ouderlichaam en numerieke parameters. Referentieverzamelingen en meerdere invoerlichamen vereisen een volgende expliciete protocoluitbreiding. De evaluator heeft geen lijst van uitbreidingsnamen.
+
+### Weigeringen en procesgrens
+
+Een dubbele naam in een poortenlijst, argumentenobject of versietabel is een protocolfout. Gebruik geen JSON-parser die de laatste waarde stilzwijgend kiest. Een aanroep met de verkeerde eigenaar, descriptor, versie of uitvoervorm wordt geweigerd. Vrijgaven bij Describe, nummer nul buiten Describe en overschrijven van een levende ID zonder voorafgaande vrijgave zijn ongeldig. Een uitgestelde vrijgave mag bij herstel worden meegestuurd. De eigenaar controleert per antwoord het type en de aanwezigheid van elk binair veld, ook bij fouten. Verkeerde frames mogen het proces niet terug in de pool brengen.
+
+Het uitvoerbare voorbeeld in [opw2_examples.py](../contracts/opw2_examples.py) stuurt de drie frames rechtstreeks zonder Rust-client. De acceptatieproef in [worker_acceptance.py](../contracts/worker_acceptance.py) zet het gekozen programma, de adapter en de DLL's uit de opgegeven doelmap in een tijdelijke installatie. Plaats de bijbehorende bibliotheken in diezelfde map en zorg dat het overige runtimepad naar de juiste versie verwijst. De test vergelijkt alle 67 antwoorden met het vastgelegde profiel en controleert afzonderlijk of een foute inhoud wordt gevonden. Aanvaarding van het profiel zegt niet dat alle 67 functies al in Rust bestaan. De [grenscontrole](../bench/m52_boundary.py) controleert bekende native namen, imports en publieke uitvoer, inclusief tegenvoorbeelden. Zij is een statische controle op bronpatronen, geen formeel bewijs over alle mogelijke macro-expansies.
+
+## Spiegeling van het volledige invoerlichaam
+
+De catalogus van de meegeleverde werker voegt onderstaande descriptor toe aan `extensions`. Het oudste profiel kent alleen het doorgaande gat. Een nieuwe eigenaar kan dat profiel blijven gebruiken en wijst een ontbrekende bewerking vooraf af. Een oudere eigenaar die het nieuwe veld niet begrijpt weigert de catalogus bij het starten. Installeer werker en eigenaar als bij elkaar horende versies.
+
+```json
+{"name":"opus.mirror-body","version":1,"ports":{"x":"length","y":"length","z":"length","nx":"scalar","ny":"scalar","nz":"scalar","keep":"scalar"},"lineage":"replica"}
+```
+
+De opdracht heeft één bestaande `parent`, een lege `other` en de gebruikelijke drie frames. De vlag voor lokale booroptimalisatie in Registered heeft bij deze bewerking geen effect. Het veld `lineage` ontbreekt bij de bestaande doorgaande boring. De optionele waarde `replica` verklaart een één-op-éénrelatie per benoemd element. Een nieuwe implementatie mag dit beleid gebruiken zonder dat de evaluator de naam van de bewerking kent.
+
+Het documentfragment hieronder spiegelt in het vlak X = 10 mm. Vervang 10 bijvoorbeeld door een lengteparameter om het vlak mee te laten bewegen met het ontwerp.
+
+```json
+{
+  "id": "beeld",
+  "kind": "opus.mirror-body",
+  "operation_version": 1,
+  "values": [["x",10],["y",0],["z",0],["nx",1],["ny",0],["nz",0],["keep",1]]
+}
+```
+
+- Het punt op het vlak is in mm. De drie normaalcomponenten zijn dimensieloos. Het omkeren of gelijkmatig schalen van een niet-nul normaal verandert het vlak niet.
+- Bij keep = 0 komt alleen het beeld terug. Per oorspronkelijk element is er één gewijzigde opvolger van dezelfde soort. De bestaande verwijzingen volgen die opvolger.
+- Bij keep = 1 blijven bron en beeld zelfstandige lichamen binnen één compound. De historie vermeldt een behouden en een gegenereerd element van dezelfde soort. Volumes worden opgeteld, ook als de lichamen elkaar raken of overlappen. Dit is geen vereniging. Alle onderdelen van een samengesteld invoerlichaam worden samen gespiegeld.
+- Selecteer een beeld met `RefId::derived("beeld", "bottom:A→B")` en leg het vast met `pin`. De sleutel bestaat uit `derived:`, de lengte in UTF-8-bytes van de bewerkings-ID, een dubbele punt, die ID, een dubbele punt en de bronnaam. De herkomst bevat ook de oorspronkelijke profielentiteiten, de eigenaar, bewerking, versie en de ID van de kopie. Bestaande onduidelijke verwijzingen blijven geblokkeerd. Bij herhaald verplaatsen worden samenvallende alternatieve namen voor hetzelfde element niet onbeperkt vermenigvuldigd.
+- Bij een nulnormaal, een ongeldige behoudskeuze of een ontbrekende ouder meldt de werker Invalid. De documentlaag kan al eerder weigeren. Slechts een volledig aanvaard resultaat mag de vorige revisie vervangen. De bestaande XY-boorroute blijft beperkt tot haar oorspronkelijke Z-bereik. Een spiegelvlak dat dit bereik kan veranderen geeft daardoor geen toestemming voor een volgende XY-boring op basis van de oude hoogte.
+
+De [zelfstandige contractproef](../contracts/featurelaag1/mirror/contract.md) meet de vormen en de herkomst rechtstreeks op het protocol. De [documentproeven](../product/cli/tests/mirror.rs) toetsen ook bewaren, heropenen en publicatie.
+
+## Lineair patroon van het volledige invoerlichaam
+
+De registratie geeft de eenheden en het beleid voor de herkomst van de elementen.
+
+```json
+{"name":"opus.linear-pattern","version":1,"ports":{"dx":"scalar","dy":"scalar","dz":"scalar","step":"length","count":"scalar"},"lineage":"pattern"}
+```
+
+Dit documentfragment herhaalt de bestaande invoer langs +X. De vier posities liggen op 0, 15, 30 en 45 mm ten opzichte van het origineel.
+
+```json
+{
+  "id":"rij",
+  "kind":"opus.linear-pattern",
+  "operation_version":1,
+  "values":[["dx",2],["dy",0],["dz",0],["step",15],["count",4]]
+}
+```
+
+- De richting wordt genormaliseerd. Voor de omgekeerde richting verandert het teken van de vector. De verplaatsing van positie i is i maal de stap langs deze eenheidsvector, steeds gemeten vanaf de bron. De stap mag een lengte-expressie zijn. Het gehele aantal omvat de bron op positie 0. De huidige capaciteit is 2 t/m 1.024 posities. De werker begrenst daarnaast de ruwe topologie per resultaat op 32 MiB. Een te grote aanvraag faalt volledig.
+- De werker bouwt één samengesteld resultaat met afzonderlijke plaatsingen van dezelfde geometrie. Een gedeeltelijke overlap is toegestaan en beide volumes tellen mee. Bij samengestelde invoer controleert de werker of een verplaatst deellichaam samenvalt met een al aanwezig deellichaam. Gelijke omhullingen alleen zijn onvoldoende bewijs. Bij een verplaatsing in Z vervalt de eerdere aanname van één XY-boorhoogte.
+- Voor de voorvertoning kan de aanroeper vóór publicatie de exacte posities uitlezen uit de berekende revisie. De [documentproef](../product/cli/tests/linear.rs) toont dit ook voor een vervolgens geannuleerde aanvraag.
+- Het beleid `pattern` vereist een dimensieloze poort `count`. De werker levert per invoerelement het behouden element en precies count − 1 gegenereerde elementen in positievolgorde. De bronpoort bewaart de volledige lijst. Elke kopiepoort noemt alleen haar eigen beeld. `RefId::pattern("rij", 2, "bottom:A→B")` kiest de derde positie. De algemene sleutel bestaat uit `pattern:`, de lengte in UTF-8-bytes van de bewerkings-ID, die ID, de positie en de bronnaam, gescheiden door dubbele punten. Het bewaarde herkomstpad bevat bij elke patroonstap het veld `position`. Wijziging van de stap wijzigt de identiteit niet. Een verdwenen positie is `Missing`.
+- Ongeldige aantallen, nulrichting en ontbrekende bron geven `Invalid`. Een samenvallende kopie, een stap van ten hoogste 10⁻⁷ mm of een numeriek onuitvoerbare translatie geeft bijvoorbeeld `{"CopyFailed":2}` bij een probleem op positie 2. Bij een ongeldige stap is de eerste kopie op positie 1 al geblokkeerd. Beide binaire velden blijven leeg. De eigenaar accepteert deze fout alleen bij het beleid `pattern` voor een index vanaf 1 en kleiner dan count. De diagnose in de kern is `feature.pattern.copy_failed position=2`. Er volgt geen gedeeltelijk resultaat. De werker weigert ook een positie als de coördinaatgrootte maal de machinenauwkeurigheid van een double boven 10⁻⁷ mm komt.
+
+De eerste uitvoering gebruikt de gewone geregistreerde opdracht met één ouder. Plan v1 blijft beperkt tot zijn bestaande bewerkingen. De [contractproef](../contracts/featurelaag1/linear/contract.md) controleert de protocolantwoorden en de geometrie onafhankelijk.
+
+## Cirkelvormig patroon van het volledige invoerlichaam
+
+Dit documentfragment plaatst de bron op vier posities rond de Z-as door (−11, 1,5, −5) mm. Voor een doorboorde plaat ontstaan vier afzonderlijke doorboorde lichamen. Het herhalen van alleen de snede in één plaat valt buiten deze versie.
+
+```json
+{
+  "id":"kring",
+  "kind":"opus.circular-pattern",
+  "operation_version":1,
+  "values":[["x",-11],["y",1.5],["z",-5],["dx",0],["dy",0],["dz",1],["angle",90],["count",4]]
+}
+```
+
+De richting wordt genormaliseerd. De staphoek in graden volgt de rechterhandregel en mag negatief of een hoekexpressie zijn. Positie 0 is de bron. Iedere positie i volgt rechtstreeks uit een rotatie van de bron over i maal de staphoek. De voorvertoning gebruikt de berekende revisie vóór publicatie. Voor een as die niet evenwijdig is aan Z vervalt de aanname van één XY-boorhoogte.
+
+Dezelfde grenzen van 2 t/m 1.024 posities en 32 MiB ruwe topologie gelden als bij het lineaire patroon. Het registratiebeleid `pattern` bewaart de bron en de geordende beelden. Zo kiest `RefId::pattern("kring", 2, "bottom:A→B")` de derde positie, ook na een hoekwijziging. Gedeeltelijk overlappende lichamen blijven afzonderlijk. Een nulrichting is ongeldig. Een volledige of nulomwenteling als stap geeft `{"CopyFailed":1}`. Met een vijfde positie in dit voorbeeld geeft de werker `{"CopyFailed":4}`. Er volgt geen deelresultaat.
+
+De [documentproef](../product/cli/tests/circular.rs) controleert onder meer opslaan en het afschuinen van één kopie. Het [analytische contract](../contracts/featurelaag1/circular/contract.md) toetst de geometrie en herkomst.

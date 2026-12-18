@@ -42,6 +42,18 @@ int opus_topology(const OpusShape *body, OpusBytes *out);
 /* [TopAbs type, mass, center X, Y, Z] for a single edge or surface. */
 int opus_witness(const OpusShape *body, size_t index, size_t orientation, double out[5]);
 int opus_bisect(const OpusShape *body, double x, OpusShape **out);
+/* Plane through point, normal of arbitrary nonzero length. Keep adds the original
+   as a separate child of the result, without fusing the two shapes. */
+int opus_mirror(const OpusShape *body, const double point[3], const double normal[3], int keep,
+                OpusShape **out);
+/* Count includes the source at position zero. Status 4 reports the first
+   unbuildable position in failed, with no partially constructed output. */
+int opus_linear_pattern(const OpusShape *body, const double direction[3], double step, size_t count,
+                        uint32_t *failed, OpusShape **out);
+/* Right-hand rotation in degrees per position, about point + t * direction.
+   The same position and failure rules apply as for the linear pattern. */
+int opus_circular_pattern(const OpusShape *body, const double point[3], const double direction[3],
+                          double angle, size_t count, uint32_t *failed, OpusShape **out);
 typedef struct {
     int (*poll)(const void *);
     const void *context;

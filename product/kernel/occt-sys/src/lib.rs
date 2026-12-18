@@ -30,6 +30,7 @@ impl Drop for NativeBytes {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     InvalidArgument,
+    CopyFailed(u32),
     KernelFailure,
     AllocationFailure,
 }

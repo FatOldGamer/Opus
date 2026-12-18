@@ -4,12 +4,17 @@
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Trsf.hxx>
 #include <iomanip>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <OSD_ThreadPool.hxx>
 #include <OSD_Parallel.hxx>
@@ -29,7 +34,10 @@
 #include <TopoDS_Iterator.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -39,6 +47,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <locale>
 #include <memory>
 #include <numbers>
@@ -355,10 +364,14 @@ int opus_properties(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinder
         for (size_t i = 1; i <= faces.Size(); ++i) {
             auto face = TopoDS::Face(faces(i));
             BRepAdaptor_Surface s(face);
-            if (s.GetType() != GeomAbs_Cylinder || face.Orientation() != TopAbs_REVERSED)
+            if (s.GetType() != GeomAbs_Cylinder)
                 continue;
             const auto cylinder = s.Cylinder();
-            if (std::abs(cylinder.Axis().Direction().Z()) < 1 - 1e-12 ||
+            // Reflection reverses both the local cylinder frame and the occurrence.
+            // The physical normal on a bore must still point towards its axis.
+            const auto inner = cylinder.Position().Direct() ? TopAbs_REVERSED : TopAbs_FORWARD;
+            if (face.Orientation() != inner ||
+                std::abs(cylinder.Axis().Direction().Z()) < 1 - 1e-12 ||
                 s.LastUParameter() - s.FirstUParameter() < 2 * std::numbers::pi - 1e-8)
                 continue;
             holes.push_back({cylinder.Location().X(), cylinder.Location().Y(), cylinder.Radius()});
@@ -418,4 +431,341 @@ int opus_bisect(const OpusShape *base, double x, OpusShape **out) {
         *out = body.release();
         return 0;
     });
+}
+
+int opus_mirror(const OpusShape *base, const double point[3], const double normal[3], int keep,
+                OpusShape **out) {
+    if (!out)
+        return 1;
+    *out = nullptr;
+    if (!base || !point || !normal || (keep != 0 && keep != 1))
+        return 1;
+    double scale = 0;
+    for (size_t i = 0; i < 3; ++i) {
+        if (!std::isfinite(point[i]) || !std::isfinite(normal[i]))
+            return 1;
+        scale = std::max(scale, std::abs(normal[i]));
+    }
+    if (!(scale > 0))
+        return 1;
+    return guarded([&] {
+        // Keep the norm in [1, sqrt(3)] before gp_Dir takes a squared magnitude.
+        const gp_Dir axis(normal[0] / scale, normal[1] / scale, normal[2] / scale);
+        gp_Trsf transform;
+        transform.SetMirror(gp_Ax2(gp_Pnt(point[0], point[1], point[2]), axis));
+        for (int i = 1; i <= 3; ++i)
+            if (!std::isfinite(transform.Value(i, 4)))
+                return 1;
+        BRepBuilderAPI_Transform mirror(base->shape, transform, true);
+        if (!mirror.IsDone() || mirror.Shape().IsNull())
+            return 2;
+        auto body = std::make_unique<OpusShape>();
+        TopoDS_Shape retained;
+        if (keep) {
+            // Add clears Free on its argument. Only put a new root into the
+            // compound, preserving both the live input and its member identities.
+            retained = replace_children(base->shape, children(base->shape));
+            BRep_Builder builder;
+            TopoDS_Compound pair;
+            builder.MakeCompound(pair);
+            builder.Add(pair, retained);
+            builder.Add(pair, mirror.Shape());
+            body->shape = pair;
+        } else {
+            body->shape = mirror.Shape();
+        }
+        // Only a vertical plane preserves the complete stock Z interval.
+        // The original local-trim support belongs to a different XY profile.
+        if (normal[2] == 0)
+            body->stock_height = base->stock_height;
+        write_topology(*body, base->members.size(), [&](auto &output) {
+            output.words.push_back(0);
+            output.words.push_back(base->members.size());
+            for (const auto &source : base->members) {
+                const auto &image = mirror.ModifiedShape(source);
+                auto mapped = output.id(image);
+                if (!mapped[0] || image.ShapeType() != source.ShapeType())
+                    throw std::logic_error("incomplete mirror history");
+                // ModifiedShape supplies the identity, not necessarily the
+                // orientation of the occurrence inside the resulting solid.
+                mapped[1] = size_t(body->members.at(mapped[0] - 1).Orientation());
+                Member original{};
+                if (keep) {
+                    original = output.id(source.IsSame(base->shape) ? retained : source);
+                    if (!original[0] || original[0] == mapped[0])
+                        throw std::logic_error("invalid retained mirror member");
+                }
+                output.words.push_back(0); // deleted
+                output.append(original);
+                output.words.push_back(keep ? 0 : 1); // modified count
+                if (keep)
+                    output.words.push_back(1); // generated count
+                output.append(mapped);
+                if (!keep)
+                    output.words.push_back(0); // generated count
+            }
+        });
+        *out = body.release();
+        return 0;
+    });
+}
+
+namespace {
+// Equal envelopes are candidates, never a proof of coincidence. The common
+// case is the same solid from an earlier pattern, at the same placement.
+bool same_material(const TopoDS_Shape &a, const TopoDS_Shape &b) {
+    if (a.IsPartner(b)) {
+        const auto &ta = a.Location().Transformation();
+        const auto &tb = b.Location().Transformation();
+        bool same_frame = true;
+        for (int i = 1; i <= 3; ++i)
+            for (int j = 1; j <= 3; ++j)
+                same_frame &= ta.Value(i, j) == tb.Value(i, j);
+        if (same_frame)
+            return (ta.TranslationPart() - tb.TranslationPart()).Modulus() <=
+                   Precision::Confusion();
+    }
+    // Independent solids (e.g. reflected parts with asymmetric holes).
+    // Run each direction on private copies. If a cut fails, refuse this
+    // position rather than assuming that the two solids are different.
+    auto empty_difference = [](const TopoDS_Shape &lhs, const TopoDS_Shape &rhs) {
+        NCollection_List<TopoDS_Shape> args, tools;
+        args.Append(BRepBuilderAPI_Copy(lhs).Shape());
+        tools.Append(BRepBuilderAPI_Copy(rhs).Shape());
+        BRepAlgoAPI_Cut cut;
+        cut.SetArguments(args);
+        cut.SetTools(tools);
+        cut.SetNonDestructive(true);
+        cut.SetRunParallel(false);
+        occ::handle<Progress> progress = new Progress();
+        cut.Build(progress->Start());
+        if (!cut.IsDone() || cut.HasErrors() || cut.Shape().IsNull())
+            throw std::logic_error("indeterminate pattern coincidence");
+        return !TopExp_Explorer(cut.Shape(), TopAbs_SOLID).More();
+    };
+    return empty_difference(a, b) && empty_difference(b, a);
+}
+
+struct PatternSolid {
+    TopoDS_Shape shape;
+    gp_Pnt low, high;
+};
+
+Bnd_Box pattern_bounds(const TopoDS_Shape &part) {
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(part, box, false, false);
+    if (box.IsOpen() || box.IsVoid())
+        throw std::logic_error("unbounded pattern solid");
+    return box;
+}
+
+// For repeated translations or rotations, coincidence at i and j implies
+// coincidence at i-j and zero. Index the source only, even for nested rows.
+struct PatternSource {
+    std::vector<PatternSolid> solids;
+    BOPTools_BoxTree tree;
+
+    explicit PatternSource(const OpusShape &base) {
+        for (const auto &part : base.members) {
+            if (part.ShapeType() != TopAbs_SOLID)
+                continue;
+            const auto box = pattern_bounds(part);
+            solids.push_back({part, box.CornerMin(), box.CornerMax()});
+        }
+        if (solids.size() < 2)
+            return;
+        tree.SetSize(int(solids.size()));
+        for (size_t i = 0; i < solids.size(); ++i) {
+            const auto &p = solids[i].low;
+            tree.Add(int(i), Bnd_Tools::Bnd2BVH(Bnd_Box(p, p)));
+        }
+        tree.Build();
+    }
+
+    bool accepts(const TopLoc_Location &move, const gp_Vec &previous, bool rotation) {
+        const double tol = Precision::Confusion();
+        const gp_Vec shift(move.Transformation().TranslationPart());
+        for (const auto &s : solids) {
+            auto low = s.low.Translated(shift), high = s.high.Translated(shift);
+            if (rotation) {
+                // Rotating the old bounding box would give the wrong extrema
+                // for non-box solids. Query the actual placed geometry instead.
+                const auto box = pattern_bounds(s.shape.Moved(move));
+                low = box.CornerMin();
+                high = box.CornerMax();
+            }
+            for (int j = 1; j <= 3; ++j) {
+                if (!std::isfinite(low.Coord(j)) || !std::isfinite(high.Coord(j)))
+                    return false;
+                const double scale = std::max(
+                    {std::abs(shift.Coord(j)), std::abs(low.Coord(j)), std::abs(high.Coord(j))});
+                if (!std::isfinite(scale) || scale * std::numeric_limits<double>::epsilon() > tol)
+                    return false;
+            }
+            if (!rotation && (low.Distance(s.low.Translated(previous)) <= tol ||
+                              high.Distance(s.high.Translated(previous)) <= tol))
+                return false;
+            auto duplicate = [&](const PatternSolid &t) {
+                return low.Distance(t.low) <= tol && high.Distance(t.high) <= tol &&
+                       same_material(s.shape.Moved(move), t.shape);
+            };
+            if (solids.size() == 1) {
+                // A rotation can map a symmetric body onto itself.
+                if (rotation && duplicate(s))
+                    return false;
+                continue;
+            }
+            Bnd_Box query(low, low);
+            query.Enlarge(tol);
+            BOPTools_BoxTreeSelector matches;
+            matches.SetBVHSet(&tree);
+            matches.SetBox(Bnd_Tools::Bnd2BVH(query));
+            matches.Select();
+            for (int j : matches.Indices()) {
+                if (duplicate(solids[j]))
+                    return false;
+            }
+        }
+        return true;
+    }
+};
+
+gp_Trsf pattern_rotation(const double point[3], const gp_Vec &unit, double degrees) {
+    gp_Trsf transform;
+    transform.SetRotation(gp_Ax1(gp_Pnt(), gp_Dir(unit)), degrees * std::numbers::pi / 180.);
+    // A quarter turn about a coordinate axis is a signed permutation.
+    // Make it exact before multiplying by the (possibly distant) axis point.
+    if (std::remainder(degrees, 90.) == 0 &&
+        (unit.X() == 0) + (unit.Y() == 0) + (unit.Z() == 0) == 2) {
+        const auto m = [&](int i, int j) { return double(std::lround(transform.Value(i, j))); };
+        transform.SetValues(m(1, 1), m(1, 2), m(1, 3), 0., m(2, 1), m(2, 2), m(2, 3), 0., m(3, 1),
+                            m(3, 2), m(3, 3), 0.);
+    }
+    const gp_Pnt pivot(point[0], point[1], point[2]);
+    transform.SetTranslationPart(gp_Vec(pivot.Transformed(transform), pivot));
+    return transform;
+}
+
+// A point selects an axis of rotation. Without it, step is a distance in mm.
+int place_pattern(const OpusShape *base, const double *point, const double direction[3],
+                  double step, size_t count, uint32_t *failed, OpusShape **out) {
+    if (!out || !failed)
+        return 1;
+    *out = nullptr;
+    *failed = 0;
+    if (!base || !direction || count < 2 || count > 1024 || !std::isfinite(step))
+        return 1;
+    double scale = 0;
+    for (size_t j = 0; j < 3; ++j) {
+        if (!std::isfinite(direction[j]) || (point && !std::isfinite(point[j])))
+            return 1;
+        scale = std::max(scale, std::abs(direction[j]));
+    }
+    if (!(scale > 0) || base->members.empty())
+        return 1;
+    const double x = direction[0] / scale, y = direction[1] / scale, z = direction[2] / scale;
+    const double norm = std::sqrt(x * x + y * y + z * z);
+    const gp_Vec unit(x / norm, y / norm, z / norm);
+    const bool rotation = point != nullptr;
+    if (rotation)
+        step = std::remainder(step, 360.);
+    const int code = guarded([&] {
+        *failed = 1;
+        if (!rotation && step <= Precision::Confusion())
+            return 4;
+        const size_t n = base->members.size();
+        constexpr size_t max_words = (32u << 20) / sizeof(size_t);
+        PatternSource source(*base);
+        if (source.solids.empty())
+            return 1;
+        auto body = std::make_unique<OpusShape>();
+        // Adding a child clears its Free flag. Never add the live input root.
+        // Use the same location objects for placement and history: OCCT uses
+        // location identity, not matrix equality, when looking up a member.
+        const auto root = replace_children(base->shape, children(base->shape));
+        BRep_Builder builder;
+        TopoDS_Compound result;
+        builder.MakeCompound(result);
+        builder.Add(result, root);
+        std::vector<TopLoc_Location> moves;
+        moves.reserve(count - 1);
+        gp_Vec previous(0, 0, 0);
+        for (size_t i = 1; i < count; ++i) {
+            if (cancel.poll && cancel.poll(cancel.context))
+                return 2;
+            *failed = uint32_t(i);
+            const double amount = step * double(i);
+            // Budget raw topology before allocating the position. It contains
+            // 4 header words and n * (3 * positions + 3) kinds/history words.
+            if (!std::isfinite(amount) || n > (max_words - 4) / (3 * (i + 1) + 3))
+                return 4;
+            gp_Trsf transform;
+            if (rotation) {
+                // Always rotate the source directly, without accumulating
+                // drift from previous positions. A full turn repeats slot 0.
+                const double degrees = std::remainder(amount, 360.);
+                if (degrees == 0)
+                    return 4;
+                transform = pattern_rotation(point, unit, degrees);
+                for (int j = 1; j <= 3; ++j)
+                    if (!std::isfinite(transform.Value(j, 4)) ||
+                        std::abs(transform.Value(j, 4)) * std::numeric_limits<double>::epsilon() >
+                            Precision::Confusion())
+                        return 4;
+            } else {
+                transform.SetTranslation(unit * amount);
+            }
+            moves.emplace_back(transform);
+            if (!source.accepts(moves.back(), previous, rotation))
+                return 4;
+            builder.Add(result, root.Moved(moves.back()));
+            previous = gp_Vec(transform.TranslationPart());
+        }
+        body->shape = result;
+        if (rotation ? (direction[0] == 0 && direction[1] == 0) : direction[2] == 0)
+            body->stock_height = base->stock_height;
+        write_topology(*body, n, [&](auto &output) {
+            if (body->members.size() != 1 + count * n)
+                throw std::logic_error("incomplete pattern");
+            output.words.reserve(4 + n * (3 * count + 3));
+            output.words.push_back(0);
+            output.words.push_back(n);
+            for (const auto &member : base->members) {
+                const auto &original = member.IsSame(base->shape) ? root : member;
+                const auto id = output.id(original);
+                if (!id[0])
+                    throw std::logic_error("missing retained pattern member");
+                output.words.push_back(0); // deleted
+                output.append(id);
+                output.words.push_back(0); // modified count
+                output.words.push_back(moves.size());
+                for (size_t j = 0; j < moves.size(); ++j) {
+                    *failed = uint32_t(j + 1);
+                    const auto image = output.id(original.Moved(moves[j]));
+                    if (image[0] != id[0] + n * (j + 1) || image[1] != id[1])
+                        throw std::logic_error("incomplete pattern history");
+                    output.append(image);
+                }
+            }
+        });
+        *out = body.release();
+        *failed = 0;
+        return 0;
+    });
+    if (code == 2 && !(cancel.poll && cancel.poll(cancel.context)))
+        return 4;
+    return code;
+}
+} // namespace
+
+int opus_linear_pattern(const OpusShape *base, const double direction[3], double step, size_t count,
+                        uint32_t *failed, OpusShape **out) {
+    return place_pattern(base, nullptr, direction, step, count, failed, out);
+}
+
+int opus_circular_pattern(const OpusShape *base, const double point[3], const double direction[3],
+                          double angle, size_t count, uint32_t *failed, OpusShape **out) {
+    if (!point)
+        return 1;
+    return place_pattern(base, point, direction, angle, count, failed, out);
 }

@@ -351,3 +351,42 @@ fn independent_through_bores_in_a_long_row_have_identical_prefixes() {
         Occt::local_cut_enabled()
     );
 }
+
+#[test]
+fn cancel_during_plan_consumption_discards_all_staged_results() {
+    let steps = drilled();
+    let original = check(&steps, None);
+    let mut changed = steps.clone();
+    changed[1].1 = hole(18., 20., 4.);
+    let mut visited = 0;
+    let interrupted = build_checked(&Occt, changed.clone(), Some(&original.0), || {
+        visited += 1;
+        if visited == 3 {
+            Err("cancelled".into())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(interrupted.err().unwrap().to_string(), "cancelled");
+    assert_eq!(visited, 3);
+    compare(&original.0, &original.1);
+    let after = check(&changed, Some(&original));
+    assert_eq!(after.0.recomputed, [1, 2]);
+}
+
+#[test]
+fn failed_later_cut_never_replaces_the_prior_version() {
+    let mut steps = drilled();
+    let before = check(&steps, None);
+    steps[1].1 = hole(18., 20., 4.);
+    steps[2].1 = hole(44., 32., -1.);
+    let candidate = build(&Occt, steps.clone(), Some(&before.0));
+    let full = build(&FullOcct, steps, Some(&before.1));
+    assert_eq!(
+        candidate.err().unwrap().to_string(),
+        full.err().unwrap().to_string()
+    );
+    compare(&before.0, &before.1);
+    let retry = check(&drilled(), Some(&before));
+    assert!(retry.0.recomputed.is_empty());
+}

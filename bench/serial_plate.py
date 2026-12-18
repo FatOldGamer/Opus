@@ -158,7 +158,14 @@ def geometry(target, base, exe, require_local):
                 "evidence/m4.6/SHA256SUMS", "evidence/m4.6/scaling.json",
                 "evidence/m4.6/fixtures.json", "evidence/m4.6/plate150-0.brep").splitlines()
     sources = {path: digest(ROOT / path) for path in paths}
-    binary = digest(exe)
+    # Resolve exactly the path used by the production worker launcher.
+    suffix = exe.suffix
+    worker = exe.with_name("opus-kernel-worker" + suffix)
+    if not worker.is_file() and exe.parent.name in ("examples", "deps"):
+        worker = exe.parent.parent / worker.name
+    scale = exe.with_name("opus-scale" + suffix)
+    images = [exe, worker] + ([scale] if scale.is_file() else [])
+    binaries = {p.name: digest(p) for p in images}
     target.mkdir(exist_ok=False)
     command = [exe, SOURCE / "fixtures.json", "--verify"]
     if require_local:
@@ -175,14 +182,14 @@ def geometry(target, base, exe, require_local):
         raise RuntimeError("geometry accepted the injected B-rep error")
     check(not git("status", "--porcelain") and git("rev-parse", "HEAD") == base["git_commit"],
           "workspace changed")
-    check(digest(exe) == binary, "binary changed")
+    check(all(digest(p) == binaries[p.name] for p in images), "binary changed")
     stages = sum(len(r["stages"]) for r in rows)
     localized = {r["case"]: sum(s["localized"] for s in r["stages"]) for r in rows}
     output = target / "geometry.json"
     save(output, dict(**base, reference_schema=2, cases=rows, stages=stages, localized=localized, negative_control=control))
     save(target / "environment.json",
          dict(**base, seed=SEED, workers=1, require_local=require_local, sources=sources,
-              binaries={exe.name: binary}, sha256={output.name: digest(output)}))
+              binaries=binaries, sha256={output.name: digest(output)}))
     print(f"{len(rows)} cases, {stages} stages verified, injected error rejected at {control['rejected_at']}")
 
 

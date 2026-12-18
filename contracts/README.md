@@ -2,6 +2,10 @@
 
 Voer `python contracts/run.py --adapter legacy --out resultaat.json` uit vanuit een checkout met de opgegeven Python-afhankelijkheden. Een bestaand resultaat wordt beschermd tegen overschrijven. De standaarduitvoer zonder bestand is één JSON-document. Processtatus 1 betekent dat een of meer criteria afwijken.
 
+## Kernelwerkers en driehoeksnetten
+
+De [proef voor OPW2.1](worker_acceptance.py) zet één werkprogramma naast de ongewijzigde Rust-adapter in een tijdelijke installatie. Gebruik vanuit de werkboom `python -B contracts/worker_acceptance.py UITVOER --worker PAD`. Het [profiel](deviations/worker-2.1.json) borgt de 67 antwoorden, geen nieuwe ontbrekende ondersteuning en een gedetecteerde volumefout. Het [register](deviations/rust.json) verbergt geen fouten. De twaalf bestaande ontbrekende gevallen tellen nooit als geslaagd. De [driehoekscontrole](mesh/contract.md) heeft een aparte invoer en eigen analytische controles. Die veranderen de 67 vergelijkingsgevallen niet.
+
 ## Adapterprotocol versie 1
 
 `--adapter rust` kiest de releasebinary van de productworkspace. De adapter meldt een nog niet geïmplementeerde job met precies `{"error":{"type":"unsupported"}}` naast ID en tijd. De runner telt deze apart onder `counts.unsupported`. Exitcode 3 betekent dat alleen niet-ondersteunde jobs openstaan. Bij een inhoudelijke fout is de exitcode 1. De registers in `deviations/` beschrijven de vijf bekende legacy-afwijkingen en de drie toegestane sleepafwijkingen voor een toekomstige Rust-solve. Het rapport toont welke daarvan werkelijk optraden.

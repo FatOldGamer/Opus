@@ -1,0 +1,20 @@
+{
+  "profile": "OPW2.1 / M5.5 step 1",
+  "answers": 67,
+  "seed": 1729,
+  "rule": "All implemented cases must pass. Unsupported is allowed only within the listed pre-existing scope. No previously unsupported case may fail when implemented. An injected error must fail exactly C03/plate.",
+  "unsupported": [
+    "C09/closure0",
+    "C09/closure1",
+    "C09/cycle",
+    "C10/clearance",
+    "C10/contact",
+    "C10/indeterminate",
+    "C10/overlap",
+    "C11/slide",
+    "C12/inch-assembly",
+    "C13/fabwave-shaft",
+    "C13/fabwave",
+    "C13/nist"
+  ]
+}

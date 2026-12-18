@@ -34,9 +34,12 @@ pub struct Topology {
 
 impl Shape {
     pub fn topology(&self) -> Result<Topology, Error> {
+        decode(&self.topology_bytes()?)
+    }
+    pub fn topology_bytes(&self) -> Result<Vec<u8>, Error> {
         // SAFETY: the live body is borrowed and the output allocation has a Rust RAII guard.
         let owned = bytes(|out| unsafe { opus_topology(self.0.as_ptr(), out) })?;
-        decode(&owned)
+        Ok(owned)
     }
     /// OCCT shape type, length or area, and centre of mass of one edge or face.
     pub fn witness(&self, [index, orientation]: Member) -> Result<[f64; 5], Error> {
@@ -90,7 +93,7 @@ impl Reader<'_> {
     }
 }
 
-fn decode(data: &[u8]) -> Result<Topology, Error> {
+pub fn decode(data: &[u8]) -> Result<Topology, Error> {
     let mut r = Reader {
         buf: data,
         bound: 0,

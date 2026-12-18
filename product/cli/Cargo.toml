@@ -46,3 +46,15 @@ path="../../bench/m52_mutations.rs"
 [[example]]
 name="opus-sketch-probe"
 path="../../bench/m53_sketch.rs"
+
+[[example]]
+name="opus-guard"
+path="../../bench/m55_guard.rs"
+
+[[example]]
+name="opus-mirror"
+path="../../bench/m55_mirror.rs"
+
+[[example]]
+name="opus-linear"
+path="../../bench/m55_linear.rs"

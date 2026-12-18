@@ -54,7 +54,7 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install -r legacy/phase0/requirements.txt
       - run: 'python -m pip install --only-binary=:all: --no-deps z3-solver==4.15.4.0'
-      - name: Bouw en kwalificeer M5.4
+      - name: Bouw en kwalificeer de kern en het OPW2.1-profiel
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -78,6 +78,18 @@ jobs:
           python -B bench/m53_oracle.py "$env:RUNNER_TEMP/c02-extra.json" @checkArgs
           python -B bench/m53_oracle.py "$env:RUNNER_TEMP/c02-extra.json" --replay
           python -B bench/m52_boundary.py "$env:RUNNER_TEMP/boundary.json"
+          # Keep the native runtime from build.ps1 in this shell. For a replacement,
+          # --target must stage the unchanged client and all necessary compatible DLLs.
+          $release = Join-Path $PWD 'product/target/release'
+          $kernelWorker = Join-Path $release 'opus-kernel-worker.exe'
+          python -B contracts/opw2_examples.py $kernelWorker --out "$env:RUNNER_TEMP/opw2.json"
+          python -B contracts/featurelaag1/mirror/run.py $kernelWorker --out "$env:RUNNER_TEMP/mirror.json"
+          python -B contracts/featurelaag1/mirror/run.py --replay "$env:RUNNER_TEMP/mirror.json"
+          python -B contracts/featurelaag1/linear/run.py $kernelWorker --out "$env:RUNNER_TEMP/linear.json"
+          python -B contracts/featurelaag1/linear/run.py --replay "$env:RUNNER_TEMP/linear.json"
+          python -B contracts/featurelaag1/circular/run.py $kernelWorker --out "$env:RUNNER_TEMP/circular.json"
+          python -B contracts/featurelaag1/circular/run.py --replay "$env:RUNNER_TEMP/circular.json"
+          python -B contracts/worker_acceptance.py "$env:RUNNER_TEMP/worker-acceptance" --target $release --worker $kernelWorker
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
           python -B bench/serial_plate.py --geometry "$env:RUNNER_TEMP/geometry" @checkArgs
@@ -97,6 +109,11 @@ jobs:
             ${{ runner.temp }}/c08-extra.json
             ${{ runner.temp }}/mutations.json
             ${{ runner.temp }}/boundary.json
+            ${{ runner.temp }}/opw2.json
+            ${{ runner.temp }}/mirror.json
+            ${{ runner.temp }}/linear.json
+            ${{ runner.temp }}/circular.json
+            ${{ runner.temp }}/worker-acceptance/
             ${{ runner.temp }}/geometry/
   asan:
     name: ASan op de OCCT-shim (${{ matrix.variant }})

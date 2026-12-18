@@ -1,4 +1,8 @@
 // Private geometry helpers for part.cpp. No cached TopoDS object is edited.
+#include <BOPAlgo_PaveFiller.hxx>
+#include <BOPDS_DS.hxx>
+#include <BRepTools_History.hxx>
+
 namespace {
 // TopTools_ShapeSet serializes vertices without their locations, with precision 15.
 // A different token proves inequality. Matching tokens do NOT prove equivalence.
@@ -173,6 +177,20 @@ struct Remap {
     BRepAlgoAPI_Cut &op;
     std::array<Pair, 4> pairs;
     NCollection_List<TopoDS_Shape> mapped;
+    const BOPDS_DS *domain = op.DSFiller() ? op.DSFiller()->PDS() : nullptr;
+
+    // OCCT 8.0.1 BOPAlgo_Builder::PrepareHistory keys its history only by
+    // supported SOURCE shapes in this cut's DS. A carried wall of an older
+    // hole is not such an input. Use the actual positioned identity, never
+    // a geometric resemblance or the ordinal of a hole. Keep the ordinary
+    // path on missing DS or a positive hit (including intermediate shapes).
+    bool may_have_history(const TopoDS_Shape &s) const { return !domain || domain->Index(s) >= 0; }
+    bool no_history(const TopoDS_Shape &s) const {
+        // Edges have already passed the strict no-change check below.
+        // No edge can be one of the four remapped containers/surfaces.
+        return s.ShapeType() == TopAbs_EDGE || !BRepTools_History::IsSupportedType(s) ||
+               !may_have_history(input(s));
+    }
     const TopoDS_Shape &input(const TopoDS_Shape &s) const {
         for (const auto &item : pairs)
             if (s.IsSame(item.parent))
@@ -253,7 +271,7 @@ std::unique_ptr<OpusShape> isolated_cut(const OpusShape &base,
     if (caps != 2)
         return {};
     for (const auto &member : base.members)
-        if (member.ShapeType() == TopAbs_EDGE &&
+        if (member.ShapeType() == TopAbs_EDGE && history.may_have_history(member) &&
             (cut.IsDeleted(member) || !cut.Modified(member).IsEmpty() ||
              !cut.Generated(member).IsEmpty()))
             return {};

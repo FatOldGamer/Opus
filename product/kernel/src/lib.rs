@@ -2,15 +2,28 @@
 //! A kernel owns live bodies in its native representation. Only evidence
 //! and explicitly frozen snapshots cross owner boundaries.
 pub mod budget;
+mod delta;
+pub mod registry;
+mod remote;
+pub mod supervision;
 mod transport;
+use remote::Shape;
+pub use remote::serve as worker_main;
 pub use transport::FrozenBody;
 
 #[derive(Debug)]
 pub enum KernelError {
     InvalidDimensions,
+    CopyFailed(u32),
     OperationFailed,
     AllocationFailed,
     BudgetBusy,
+    WorkerStart,
+    UnsupportedOperation,
+    WorkerProtocol,
+    WorkerExited(Option<i32>),
+    TimedOut,
+    Cancelled,
     Reference(Status),
 }
 
@@ -38,24 +51,38 @@ pub trait Kernel {
     fn distinct(&self, _a: &Self::Body, _b: &Self::Body) -> bool {
         false
     }
+    /// Evaluators must propagate worker loss even during an early-cutoff probe.
+    fn try_distinct(&self, a: &Self::Body, b: &Self::Body) -> Result<bool, KernelError> {
+        Ok(self.distinct(a, b))
+    }
     fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError>;
     fn apply(
         &self,
         parent: Option<&Self::Body>,
         operation: &Operation,
     ) -> Result<Self::Body, KernelError>;
+    /// A nonempty ordered prefix, or None before any operation was dispatched.
+    /// No step may follow an unresolved comparison with its old immutable body.
+    /// Errors abort the entire attempt. The caller still owns every graph decision.
+    fn apply_plan(
+        &self,
+        _parent: Option<&Self::Body>,
+        _steps: &[(&str, &Operation, Option<&Self::Body>)],
+    ) -> Result<Option<Vec<Self::Body>>, KernelError> {
+        Ok(None)
+    }
     fn measure(&self, body: &Self::Body) -> Result<Measurement, KernelError>;
     fn serialize(&self, body: &Self::Body) -> Result<Vec<u8>, KernelError>;
 }
 
 pub use opus_references::{
-    Binding, HistoryRecord, NamedPort, NamedPorts, Primitive, Provenance, RefId, Role, Status,
-    finish_reference,
+    Binding, Derivation, HistoryRecord, NamedPort, NamedPorts, Primitive, Provenance, RefId, Role,
+    Status, finish_reference,
 };
 use opus_references::{Change, Member, Sweep, Table, Witness};
 
 /// Opaque body used by the two OCCT routes.
-pub struct Body(opus_occt_sys::part::Shape, Table);
+pub struct Body(Shape, Table);
 
 impl ReferenceBody for Body {
     fn identify_source(&mut self, id: &str) {
@@ -75,18 +102,30 @@ pub struct WorkerContext {
     _lease: opus_occt_sys::worker::Worker,
 }
 
-pub use opus_occt_sys::worker::WorkerStats;
+/// Plain counters, independent of the worker's native C layout.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct WorkerStats {
+    pub created: u64,
+    pub released: u64,
+    pub destroyed: u64,
+    pub current_id: u64,
+}
 
 impl WorkerContext {
     pub fn enter() -> Result<Self, KernelError> {
         Ok(Self {
-            _lease: opus_occt_sys::worker::Worker::enter()?,
+            _lease: opus_occt_sys::worker::Worker::enter().map_err(KernelError::native)?,
         })
     }
 
     /// None means that the loaded kernel only supports its shared allocator.
     pub fn stats() -> Option<WorkerStats> {
-        opus_occt_sys::worker::Worker::stats()
+        opus_occt_sys::worker::Worker::stats().map(|s| WorkerStats {
+            created: s.created,
+            released: s.released,
+            destroyed: s.destroyed,
+            current_id: s.current_id,
+        })
     }
 }
 pub fn with_cancel<T>(flag: &std::sync::atomic::AtomicBool, run: impl FnOnce() -> T) -> T {
@@ -109,7 +148,7 @@ impl Body {
     /// Borrow helpers only while running the native validity check.
     pub fn validate(&self) -> Result<bool, KernelError> {
         let _slot = budget::caller()?;
-        Ok(self.0.validate_budgeted(budget::validation)?)
+        self.0.validate()
     }
 
     pub fn localized_cut(&self) -> bool {
@@ -117,11 +156,20 @@ impl Body {
     }
     pub fn ports(&self) -> Result<NamedPorts, KernelError> {
         let _slot = budget::caller()?;
-        Ok(self.1.measure(|member| self.0.witness(member))?)
+        let members = self.1.members();
+        let data = self.0.witnesses(members.clone())?;
+        let mut results = members.into_iter().zip(data);
+        self.1.measure(|member| {
+            results
+                .next()
+                .filter(|(m, _)| *m == member)
+                .map(|(_, v)| v)
+                .ok_or(KernelError::WorkerProtocol)
+        })
     }
     pub fn witness(&self, member: Member) -> Result<Witness, KernelError> {
         let _slot = budget::caller()?;
-        Ok(self.0.witness(member)?)
+        Ok(self.0.witnesses(vec![member])?[0])
     }
     pub fn identify_source(&mut self, id: &str) {
         self.1.set_source(id);
@@ -130,13 +178,13 @@ impl Body {
     pub fn plane(&self, id: &RefId) -> Result<[[f64; 3]; 2], KernelError> {
         let member = self.1.face(id).map_err(KernelError::Reference)?;
         let _slot = budget::caller()?;
-        Ok(self.0.plane(member)?)
+        self.0.plane(member)
     }
     pub fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
         self.1.pin(id).map_err(KernelError::Reference)
     }
     fn sweep(
-        shape: opus_occt_sys::part::Shape,
+        shape: Shape,
         operation: Primitive,
         entities: &[String],
         profile: &[[f64; 2]],
@@ -153,7 +201,7 @@ impl Body {
         .ok_or(KernelError::InvalidDimensions)?;
         Ok(Self(shape, table))
     }
-    fn follow(&self, shape: opus_occt_sys::part::Shape) -> Result<Self, KernelError> {
+    fn follow(&self, shape: Shape) -> Result<Self, KernelError> {
         let raw = shape.topology()?;
         let table = self
             .1
@@ -173,8 +221,13 @@ impl Body {
         Ok(Self(shape, table))
     }
 }
+/// The named constructors remain source-compatible with the historical
+/// workload programs. New operation kinds enter through Registry::bind.
+/// Their worker, version, port schema and argument values form the graph key.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Operation {
+    Registered(registry::Invocation),
     Bisect {
         x: f64,
     },
@@ -205,7 +258,7 @@ pub enum Finish {
     Chamfer,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Properties {
     pub volume: f64,
     pub faces: usize,
@@ -238,17 +291,21 @@ pub struct Measurement {
     pub holes: Vec<[f64; 3]>,
 }
 
-impl From<opus_occt_sys::Error> for KernelError {
-    fn from(e: opus_occt_sys::Error) -> Self {
+impl KernelError {
+    fn native(e: opus_occt_sys::Error) -> Self {
         match e {
             opus_occt_sys::Error::InvalidArgument => Self::InvalidDimensions,
             opus_occt_sys::Error::KernelFailure => Self::OperationFailed,
+            opus_occt_sys::Error::CopyFailed(i) => Self::CopyFailed(i),
             opus_occt_sys::Error::AllocationFailure => Self::AllocationFailed,
         }
     }
 }
 impl std::fmt::Display for KernelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::CopyFailed(i) = self {
+            return write!(f, "feature.pattern.copy_failed position={i}");
+        }
         write!(f, "kernel.{self:?}")
     }
 }
@@ -268,7 +325,7 @@ impl Occt {
         }
         let _slot = budget::caller()?;
         Body::sweep(
-            opus_occt_sys::part::Shape::prism(profile, height, frame)?,
+            Shape::prism(profile, height, frame)?,
             Primitive::Extrude,
             entities,
             profile,
@@ -326,19 +383,17 @@ impl Kernel for Occt {
         )
     }
     fn distinct(&self, a: &Body, b: &Body) -> bool {
-        let Ok(_slot) = budget::caller() else {
-            // A rejected probe cannot prove inequality. Exact verification
-            // below the gate is fallible and propagates BudgetBusy.
-            return false;
-        };
+        self.try_distinct(a, b).unwrap_or(false)
+    }
+    fn try_distinct(&self, a: &Body, b: &Body) -> Result<bool, KernelError> {
+        let _slot = budget::caller()?;
         a.0.distinct(&b.0)
     }
     fn box_brep(&self, dimensions_mm: [f64; 3]) -> Result<Vec<u8>, KernelError> {
         let _slot = budget::caller()?;
-        Ok(opus_occt_sys::box_brep(dimensions_mm)?)
+        remote::box_brep(dimensions_mm)
     }
     fn apply(&self, parent: Option<&Body>, operation: &Operation) -> Result<Body, KernelError> {
-        use opus_occt_sys::part::Shape;
         let _slot = budget::caller()?;
         let body = || parent.ok_or(KernelError::InvalidDimensions);
         match operation {
@@ -362,6 +417,46 @@ impl Kernel for Occt {
                 entities,
                 profile,
             ),
+            Operation::Registered(req) => {
+                let b = body()?;
+                let shape = Shape::registered(Some(&b.0), req)?;
+                match req.descriptor().lineage {
+                    None => b.follow(shape),
+                    Some(policy) => {
+                        let raw = shape.topology()?;
+                        let origin = Derivation {
+                            feature: req.feature.clone(),
+                            operation: req.name().into(),
+                            owner: req.owner().into(),
+                            version: req.version(),
+                            position: None,
+                        };
+                        let change = |i: usize| {
+                            let h = raw.history.get(i)?;
+                            Some(Change {
+                                deleted: h.deleted,
+                                retained: h.retained,
+                                modified: &h.modified,
+                                generated: &h.generated,
+                            })
+                        };
+                        let matches_kind =
+                            |i: usize, edge| raw.kinds.get(i) == Some(if edge { &6 } else { &4 });
+                        let table = match policy {
+                            registry::Lineage::Replica => {
+                                b.1.replicate(origin, change, matches_kind)
+                            }
+                            registry::Lineage::Pattern => {
+                                let count = registry::position_count(req.args())
+                                    .ok_or(KernelError::WorkerProtocol)?;
+                                b.1.pattern(origin, count, change, matches_kind)
+                            }
+                        }
+                        .ok_or(KernelError::WorkerProtocol)?;
+                        Ok(Body(shape, table))
+                    }
+                }
+            }
             Operation::Bisect { x } => {
                 let b = body()?;
                 b.follow(b.0.bisect(*x)?)
@@ -382,20 +477,46 @@ impl Kernel for Occt {
             _ => Err(KernelError::InvalidDimensions),
         }
     }
+    fn apply_plan(
+        &self,
+        parent: Option<&Body>,
+        steps: &[(&str, &Operation, Option<&Body>)],
+    ) -> Result<Option<Vec<Body>>, KernelError> {
+        let _slot = budget::caller()?;
+        let ops: Vec<_> = steps
+            .iter()
+            .map(|(_, op, prior)| (*op, prior.map(|b| &b.0)))
+            .collect();
+        let Some(shapes) = Shape::plan(parent.map(|b| &b.0), &ops)? else {
+            return Ok(None);
+        };
+        if shapes.is_empty() || shapes.len() > steps.len() {
+            return Err(KernelError::WorkerProtocol);
+        }
+        let mut results = Vec::with_capacity(shapes.len());
+        for (shape, &(id, op, _)) in shapes.into_iter().zip(steps) {
+            let body = if let Some(base) = results.last().or(parent) {
+                base.follow(shape)?
+            } else if let Operation::Extrude {
+                profile, entities, ..
+            } = op
+            {
+                let mut root = Body::sweep(shape, Primitive::Extrude, entities, profile)?;
+                root.identify_source(id);
+                root
+            } else {
+                return Err(KernelError::WorkerProtocol);
+            };
+            results.push(body);
+        }
+        Ok(Some(results))
+    }
     fn measure(&self, body: &Body) -> Result<Measurement, KernelError> {
         let _slot = budget::caller()?;
-        let m = body.0.measure_budgeted(budget::validation)?;
-        Ok(Measurement {
-            volume: m.volume,
-            faces: m.faces,
-            edges: m.edges,
-            solids: m.solids,
-            valid: m.valid,
-            holes: m.holes,
-        })
+        body.0.measure()
     }
     fn serialize(&self, body: &Body) -> Result<Vec<u8>, KernelError> {
         let _slot = budget::caller()?;
-        Ok(body.0.brep()?)
+        body.0.brep()
     }
 }

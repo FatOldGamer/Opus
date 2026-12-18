@@ -1,0 +1,11 @@
+{
+  "box": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":true,"closed":true,"surface":true,"volume":true}},
+  "tetrahedron": {"faces":4,"mm2":2.3660254037844384,"mm3":0.16666666666666666,"tests":{"coverage":true,"closed":true,"surface":true,"volume":true}},
+  "missing_face": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":false,"closed":false,"surface":false,"volume":false}},
+  "open": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":true,"closed":false,"surface":false,"volume":true}},
+  "reversed": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":true,"closed":false,"surface":true,"volume":true}},
+  "zero_area": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":true,"closed":false,"surface":true,"volume":true}},
+  "pinch": {"faces":8,"mm2":4.732050807568877,"mm3":0.3333333333333333,"tests":{"coverage":true,"closed":false,"surface":true,"volume":true}},
+  "wrong_area": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":true,"closed":true,"surface":false,"volume":true}},
+  "wrong_volume": {"faces":6,"mm2":52,"mm3":24,"tests":{"coverage":true,"closed":true,"surface":true,"volume":false}}
+}

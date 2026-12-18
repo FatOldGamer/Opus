@@ -166,3 +166,64 @@ fn faulty_or_unrecognized_files_are_not_rewritten() {
         assert_eq!(before, fs::read(&path).unwrap(), "{sql}");
     }
 }
+
+#[test]
+fn normal_creation_and_replacement_permissions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("team.opus");
+    let doc = serde_json::from_str(INPUT).unwrap();
+    let regular = dir.path().join("regular");
+    fs::write(&regular, b"example").unwrap();
+    save_v1(&path, &doc).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&path), mode(&regular));
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o664)).unwrap();
+        assert!(migrate(&path).unwrap());
+        assert_eq!(mode(&path), 0o664);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        save(&path, &doc).unwrap();
+        assert_eq!(mode(&path), 0o640);
+    }
+    #[cfg(windows)]
+    {
+        fn acl(path: &Path, protect: bool) -> Vec<u8> {
+            let output = std::process::Command::new("powershell.exe")
+                .args(["-NonInteractive", "-NoProfile", "-Command",
+                    "$ErrorActionPreference='Stop'; $p=$env:OPUS_TEST_ACL; $acl=[System.IO.File]::GetAccessControl($p); if ($env:OPUS_PROTECT -eq 'yes') { $acl.SetAccessRuleProtection($true,$true); [System.IO.File]::SetAccessControl($p,$acl) }; [System.IO.File]::GetAccessControl($p).GetSecurityDescriptorSddlForm('Access')"])
+                .env("OPUS_TEST_ACL", path)
+                .env("OPUS_PROTECT", if protect { "yes" } else { "no" })
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            output.stdout
+        }
+        let inherited = acl(&regular, false);
+        assert_eq!(acl(&path, false), inherited);
+        let protected = acl(&path, true);
+        assert_ne!(protected, inherited);
+        assert!(migrate(&path).unwrap());
+        assert_eq!(acl(&path, false), protected);
+        save(&path, &doc).unwrap();
+        assert_eq!(acl(&path, false), protected);
+    }
+    assert_eq!(load(&path).unwrap(), doc);
+}
+
+#[test]
+fn stale_sibling_is_never_used_or_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let stale = dir.path().join(".opus-unrelated.tmp");
+    fs::write(&stale, b"possibly active").unwrap();
+    let path = dir.path().join("new.opus");
+    let doc = serde_json::from_str(INPUT).unwrap();
+    save(&path, &doc).unwrap();
+    assert_eq!(load(&path).unwrap(), doc);
+    assert_eq!(fs::read(&stale).unwrap(), b"possibly active");
+}

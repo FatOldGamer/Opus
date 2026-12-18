@@ -104,3 +104,11 @@ voor de tijdelijke database met `max_page_count`.
 De [migratietests](../product/storage/tests/migration.rs) maken hun eigen
 v1-bestand met SQL. De [opslagimplementatie](../product/storage/src/lib.rs)
 heeft geen afhankelijkheid van OCCT of de modelleerlaag.
+
+## Bestandsrechten en restbestanden
+
+Opslaan en migreren schrijven eerst een afzonderlijke SQLite-database naast het doel. Een nieuw bestand krijgt de systeemstandaard van die map, op Unix met het actieve aanmaakmasker. Vervanging neemt op Unix de toegangsbits over. Op Windows bewaart ReplaceFile de bestaande toegangscontrolelijst. Als dit mislukt, meldt Opus een fout. De Unix-garantie omvat geen overdracht van eigenaar, uitgebreide ACL’s of andere bestandssysteemmetadata.
+
+Bij een normale fout vóór publicatie ruimt Opus zijn tijdelijke bestand op. Na een processtop, stroomuitval of een mislukte opruiming kan een bestand met naam `.opus-*.tmp` achterblijven. Opus opent alleen het gekozen document. Het promoveert zulke restbestanden nooit automatisch en verwijdert ze ook niet bij een volgende start. Een ander proces kan er nog aan werken. Controleer eerst het gepubliceerde document en bewaar bij twijfel een kopie. Verwijder een restbestand alleen wanneer geen schrijver het meer gebruikt en herstel niet nodig is.
+
+Windows kan de vervanging afwijzen met een deelconflict (32) of een fout bij het verwijderen van het oude bestand (1175). Opus doet in die twee gevallen maximaal drie extra pogingen, na 8, 24 en 64 ms. Vóór de eerste poging berekent Opus van beide bestanden de SHA-256. Bij elke herhaling moeten beide nog gewone bestanden met dezelfde inhoud zijn. Een gewijzigde inhoud leidt tot `storage.changed`, een onleesbaar bestand of blijvende fout tot een opslagfout. Er is geen tweede vervangingsmethode die de rechten negeert. De extra leesacties kosten tijd naar rato van de bestandsgrootte. De schrijver blijft verantwoordelijk voor exclusieve toegang tijdens de uiteindelijke vervanging.

@@ -3,6 +3,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicBool, Ordering};
 mod topology;
+pub use topology::decode as decode_topology;
 pub use topology::{Change, Member, Topology};
 mod transport;
 pub use transport::FrozenShape;
@@ -15,6 +16,15 @@ struct Cancel {
 extern "C" fn poll(p: *const c_void) -> i32 {
     // SAFETY: with_cancel retains the borrowed AtomicBool throughout the synchronous native call.
     i32::from(unsafe { &*p.cast::<AtomicBool>() }.load(Ordering::Acquire))
+}
+thread_local! {
+    static POLLER:std::cell::Cell<Option<Cancel>>=const{std::cell::Cell::new(None)};
+}
+/// Used by the supervisor without sending the parent's address to a worker.
+pub fn cancel_requested() -> bool {
+    POLLER
+        .get()
+        .is_some_and(|c| c.poll.is_some_and(|f| f(c.context) != 0))
 }
 pub fn with_cancel<T>(flag: &AtomicBool, run: impl FnOnce() -> T) -> T {
     // SAFETY: the atomic flag is valid for this entire scope and can be polled from any OCCT worker.
@@ -29,15 +39,19 @@ pub fn with_cancel<T>(flag: &AtomicBool, run: impl FnOnce() -> T) -> T {
     }
 }
 unsafe fn scoped_cancel<T>(callback: Cancel, run: impl FnOnce() -> T) -> T {
-    struct Reset(Cancel);
+    struct Reset(Cancel, Option<Cancel>);
     impl Drop for Reset {
         fn drop(&mut self) {
             // SAFETY: restore the previous thread-local callback before its enclosing guard expires.
             unsafe { opus_set_cancel(self.0) };
+            POLLER.set(self.1);
         }
     }
     // SAFETY: callbacks cannot escape this thread-local scope; OCCT joins its work before returning.
-    let _reset = Reset(unsafe { opus_set_cancel(callback) });
+    let _reset = Reset(
+        unsafe { opus_set_cancel(callback) },
+        POLLER.replace(Some(callback)),
+    );
     run()
 }
 
@@ -56,6 +70,30 @@ unsafe extern "C" {
     fn opus_distinct(a: *const c_void, b: *const c_void) -> i32;
     fn opus_localized_cut(body: *const c_void) -> i32;
     fn opus_bisect(body: *const c_void, x: f64, out: *mut *mut c_void) -> i32;
+    fn opus_mirror(
+        body: *const c_void,
+        point: *const f64,
+        normal: *const f64,
+        keep: i32,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_linear_pattern(
+        body: *const c_void,
+        direction: *const f64,
+        step: f64,
+        count: usize,
+        failed: *mut u32,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_circular_pattern(
+        body: *const c_void,
+        point: *const f64,
+        direction: *const f64,
+        angle: f64,
+        count: usize,
+        failed: *mut u32,
+        out: *mut *mut c_void,
+    ) -> i32;
     fn opus_sweep(
         points: *const [f64; 2],
         n: usize,
@@ -183,6 +221,72 @@ impl Shape {
     pub fn bisect(&self, x: f64) -> Result<Self, Error> {
         // SAFETY: synchronous native call returning an independently owned shape.
         shape(|out| unsafe { opus_bisect(self.0.as_ptr(), x, out) })
+    }
+    pub fn mirror(&self, point: [f64; 3], normal: [f64; 3], keep: bool) -> Result<Self, Error> {
+        // SAFETY: the source and both three-double arrays stay alive for the call.
+        // The output slot receives a separately owned shape on success.
+        shape(|out| unsafe {
+            opus_mirror(
+                self.0.as_ptr(),
+                point.as_ptr(),
+                normal.as_ptr(),
+                keep.into(),
+                out,
+            )
+        })
+    }
+    pub fn linear_pattern(
+        &self,
+        direction: [f64; 3],
+        step: f64,
+        count: usize,
+    ) -> Result<Self, Error> {
+        // SAFETY: the source, three direction coordinates and both output slots
+        // live through the synchronous call. Only success transfers ownership.
+        Self::pattern(count, |failed, out| unsafe {
+            opus_linear_pattern(
+                self.0.as_ptr(),
+                direction.as_ptr(),
+                step,
+                count,
+                failed,
+                out,
+            )
+        })
+    }
+    pub fn circular_pattern(
+        &self,
+        point: [f64; 3],
+        direction: [f64; 3],
+        angle: f64,
+        count: usize,
+    ) -> Result<Self, Error> {
+        // SAFETY: both three-double arrays and the borrowed source live through
+        // this call. The native side writes no partial shape on a failed copy.
+        Self::pattern(count, |failed, out| unsafe {
+            opus_circular_pattern(
+                self.0.as_ptr(),
+                point.as_ptr(),
+                direction.as_ptr(),
+                angle,
+                count,
+                failed,
+                out,
+            )
+        })
+    }
+    fn pattern(
+        count: usize,
+        place: impl FnOnce(*mut u32, *mut *mut c_void) -> i32,
+    ) -> Result<Self, Error> {
+        let mut failed = 0;
+        let mut out = ptr::null_mut();
+        let code = place(&mut failed, &mut out);
+        if code == 4 && (1..count).contains(&(failed as usize)) {
+            return Err(Error::CopyFailed(failed));
+        }
+        status(code)?;
+        NonNull::new(out).map(Shape).ok_or(Error::KernelFailure)
     }
     pub fn sweep(points: &[[f64; 2]], amount: f64, revolve: bool) -> Result<Self, Error> {
         // SAFETY: the point array and output slot remain valid throughout the call.

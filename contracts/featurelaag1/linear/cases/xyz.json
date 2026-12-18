@@ -1,0 +1,35 @@
+{
+  "source": {
+    "id": "plate",
+    "size_mm": [
+      8,
+      6,
+      2.75
+    ],
+    "bore_xy_mm": [
+      [
+        3,
+        1.5
+      ],
+      [
+        6,
+        4
+      ]
+    ],
+    "diameter_mm": 1
+  },
+  "operations": [
+    {
+      "kind": "opus.linear-pattern",
+      "version": 1,
+      "parent": "plate",
+      "parameters": {
+        "dx": 2,
+        "dy": -3,
+        "dz": 6,
+        "step": 14,
+        "count": 3
+      }
+    }
+  ]
+}

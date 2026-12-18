@@ -5,6 +5,7 @@ mod lane;
 pub mod parallel;
 pub mod placement;
 pub use lane::History;
+use opus_kernel::registry::{self, Registry, Unit};
 use opus_kernel::{
     Body, Finish, Kernel, KernelIdentity, Operation, RefId, ReferenceBody, finish_reference,
 };
@@ -80,6 +81,7 @@ pub struct Part {
 struct Feature {
     id: String,
     kind: String,
+    operation_version: Option<u32>,
     values: Vec<(String, Option<Expression>)>,
     anchor: Option<String>,
     #[serde(default)]
@@ -104,14 +106,22 @@ impl Part {
     pub fn fresh_steps(&self) -> Result<Steps> {
         self.resolve_steps(true)
     }
+    /// Resolve extensions against a supplied worker catalogue. This also
+    /// allows other headless kernels to use exactly the same document parser.
+    pub fn steps_with_registry(&self, registry: &Registry) -> Result<Steps> {
+        self.resolve_from(false, Some(registry))
+    }
     fn resolve_steps(&self, cold: bool) -> Result<Steps> {
+        self.resolve_from(cold, None)
+    }
+    fn resolve_from(&self, cold: bool, registry: Option<&Registry>) -> Result<Steps> {
         let table = evaluate(&self.parameters)?;
         let profile = if cold {
             self.sketch.fresh_profile(&self.profile, &table)?
         } else {
             self.sketch.profile(&self.profile, &table)?
         };
-        Self::resolve_features(&self.features, &self.profile, &profile, &table)
+        Self::resolve_registered(&self.features, &self.profile, &profile, &table, registry)
     }
     fn resolve_features(
         features: &[Feature],
@@ -119,6 +129,16 @@ impl Part {
         profile: &[[f64; 2]],
         table: &BTreeMap<String, opus_core::Quantity>,
     ) -> Result<Steps> {
+        Self::resolve_registered(features, entity_ids, profile, table, None)
+    }
+    fn resolve_registered(
+        features: &[Feature],
+        entity_ids: &[String],
+        profile: &[[f64; 2]],
+        table: &BTreeMap<String, opus_core::Quantity>,
+        registry: Option<&Registry>,
+    ) -> Result<Steps> {
+        let mut discovered = None;
         let mut steps = Vec::new();
         let mut ids = BTreeSet::new();
         for f in features {
@@ -127,6 +147,47 @@ impl Part {
             }
             if f.suppressed {
                 continue;
+            }
+            let version = f.operation_version.unwrap_or(1);
+            if f.kind.contains('.') {
+                if f.anchor.is_some() {
+                    return Err("feature.unsupported_anchor".into());
+                }
+                let index = match registry {
+                    Some(value) => value,
+                    None => {
+                        if discovered.is_none() {
+                            discovered = Some(registry::available()?);
+                        }
+                        discovered.as_ref().unwrap()
+                    }
+                };
+                let descriptor = index.descriptor(&f.kind, version)?;
+                let mut args = BTreeMap::new();
+                for (port, expr) in &f.values {
+                    let unit = match descriptor.unit(port)? {
+                        Unit::Scalar => Dimension::Scalar,
+                        Unit::Length => Dimension::Length,
+                        Unit::Angle => Dimension::Angle,
+                    };
+                    let input = expr
+                        .as_ref()
+                        .ok_or_else(|| format!("feature.missing_port {port}"))?;
+                    let value = resolve(input, table, unit)?;
+                    if args.insert(port.clone(), value).is_some() {
+                        return Err("feature.duplicate_port".into());
+                    }
+                }
+                steps.push((
+                    f.id.clone(),
+                    index.bind_feature(&f.id, &f.kind, version, args)?,
+                ));
+                continue;
+            }
+            if version != 1 {
+                return Err(
+                    registry::RegistryError::UnsupportedVersion(f.kind.clone(), version).into(),
+                );
             }
             let mut ports = BTreeMap::new();
             for (name, expr) in &f.values {
@@ -326,7 +387,7 @@ impl<B: ReferenceBody> Stage<B> {
         })
     }
     fn same(&self, k: &impl Kernel<Body = B>, previous: &Self) -> Result<bool> {
-        if self.selection != previous.selection || k.distinct(self, previous) {
+        if self.selection != previous.selection || k.try_distinct(self, previous)? {
             return Ok(false);
         }
         Ok(self.evidence(k)?.equivalent(previous.evidence(k)?))

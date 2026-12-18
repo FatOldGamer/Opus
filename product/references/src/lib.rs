@@ -53,11 +53,23 @@ impl Role {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Derivation {
+    pub feature: String,
+    pub operation: String,
+    pub owner: String,
+    pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     pub feature: String,
     pub operation: Primitive,
     pub role: Role,
     pub entities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lineage: Vec<Derivation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -110,6 +122,34 @@ impl RefId {
     /// Existing hole commands support the original stock plane only.
     pub fn accepts_stock_plane(anchor: Option<&str>) -> bool {
         matches!(anchor, None | Some("face" | "top"))
+    }
+
+    /// Unambiguous even if the feature ID contains a colon or non-ASCII text.
+    pub fn derived(feature: &str, source_port: &str) -> Self {
+        Self {
+            name: format!("derived:{}:{}:{}", feature.len(), feature, source_port),
+            expected: None,
+        }
+    }
+
+    /// A named port can itself be the source of a nested pattern.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Position zero is the retained source. All other names are independent
+    /// of the pitch, direction, current count and transient kernel indices.
+    pub fn pattern(feature: &str, position: usize, source_port: &str) -> Self {
+        if position == 0 {
+            return Self::from(source_port);
+        }
+        Self {
+            name: format!(
+                "pattern:{}:{feature}:{position}:{source_port}",
+                feature.len()
+            ),
+            expected: None,
+        }
     }
 
     pub fn capture(name: &str, before: &NamedPorts) -> Option<Self> {
