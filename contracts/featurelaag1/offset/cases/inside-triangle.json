@@ -1,0 +1,30 @@
+{
+  "source": {
+    "id": "stock",
+    "profile": [
+      [
+        -3,
+        -4
+      ],
+      [
+        29,
+        -4
+      ],
+      [
+        -3,
+        20
+      ]
+    ],
+    "height": 12
+  },
+  "operation": {
+    "owner": "opus.occt",
+    "kind": "opus.offset",
+    "version": 1,
+    "parent": "stock",
+    "parameters": {
+      "distance": -0.5,
+      "round": 0
+    }
+  }
+}

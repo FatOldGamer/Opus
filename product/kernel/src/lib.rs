@@ -145,6 +145,21 @@ pub struct DraftPreview {
     pub inward_per_mm: f64,
 }
 
+/// Body-local highlights. A transition belongs to the old edge or vertex,
+/// but never replaces that entity in a saved reference.
+pub struct OffsetTransition {
+    pub source: usize,
+    pub from_edge: bool,
+    pub face: usize,
+}
+
+pub struct OffsetPreview {
+    pub body: Body,
+    pub signed_distance_mm: f64,
+    pub round: bool,
+    pub transitions: Vec<OffsetTransition>,
+}
+
 impl DraftPreview {
     pub fn inward_at(&self, point: [f64; 3]) -> f64 {
         (0..3)
@@ -300,6 +315,44 @@ impl Body {
         })
     }
 
+    /// Compute the proposal without publishing. Indices address the exact
+    /// source and result of this request only, just like the opening preview.
+    pub fn preview_offset(
+        &self,
+        call: &registry::Invocation,
+    ) -> Result<OffsetPreview, KernelError> {
+        if call.descriptor().lineage != Some(registry::Lineage::Offset) {
+            return Err(KernelError::InvalidDimensions);
+        }
+        let body = Occt.apply(Some(self), &Operation::Registered(call.clone()))?;
+        let source = self.0.topology()?;
+        let result = body.0.topology()?;
+        let mut transitions = Vec::new();
+        for (i, h) in result.history.iter().enumerate() {
+            if let [face] = h.generated.as_slice() {
+                transitions.push(OffsetTransition {
+                    source: i,
+                    from_edge: source.kinds.get(i) == Some(&6),
+                    face: face[0],
+                });
+            }
+        }
+        Ok(OffsetPreview {
+            body,
+            signed_distance_mm: call.args()["distance"]
+                .as_f64()
+                .ok_or(KernelError::WorkerProtocol)?,
+            round: call.args()["round"].as_f64() == Some(1.),
+            transitions,
+        })
+    }
+
+    /// Signed analytic radius and axis for a cylinder, zero axis for a sphere.
+    pub fn curvature(&self, member: Member) -> Result<[f64; 4], KernelError> {
+        let _slot = budget::caller()?;
+        self.0.curvature(member)
+    }
+
     fn opening_members(&self, call: &registry::Invocation) -> Result<Vec<Member>, KernelError> {
         if call.openings().is_empty() {
             return Err(KernelError::InvalidDimensions);
@@ -377,6 +430,47 @@ impl Body {
             }
         }
         if targets.len() != result.kinds.iter().filter(|&&k| matches!(k, 4 | 6)).count() {
+            return Err(KernelError::WorkerProtocol);
+        }
+        self.follow(shape)
+    }
+    // A surviving wall or intersection has one successor of the same kind.
+    // A rounded edge or corner creates a new face. Reject aliases, silent
+    // transitions in sharp mode and result faces without provenance.
+    fn offset_skin(&self, shape: Shape, round: bool) -> Result<Self, KernelError> {
+        let source = self.0.topology()?;
+        let result = shape.topology()?;
+        let mut targets = std::collections::BTreeSet::new();
+        for (i, &kind) in source.kinds.iter().enumerate() {
+            if !matches!(kind, 4 | 6 | 7) {
+                continue;
+            }
+            let h = result.history.get(i).ok_or(KernelError::WorkerProtocol)?;
+            let (target, wanted) = match (
+                kind,
+                h.deleted,
+                h.modified.as_slice(),
+                h.generated.as_slice(),
+            ) {
+                (4 | 6, false, [m], []) => (m, kind),
+                (6 | 7, true, [], [m]) if round => (m, 4),
+                // Vertices and degenerate edges without successor stay unbound.
+                (6 | 7, true, [], []) if h.retained.is_none() => continue,
+                _ => return Err(KernelError::WorkerProtocol),
+            };
+            if h.retained.is_some()
+                || result.kinds.get(target[0]) != Some(&wanted)
+                || !targets.insert(target[0])
+            {
+                return Err(KernelError::WorkerProtocol);
+            }
+        }
+        if result
+            .kinds
+            .iter()
+            .enumerate()
+            .any(|(i, &kind)| kind == 4 && !targets.contains(&i))
+        {
             return Err(KernelError::WorkerProtocol);
         }
         self.follow(shape)
@@ -639,7 +733,9 @@ impl Kernel for Occt {
                 }
                 let shape =
                     Shape::registered(parent.map(|b| &b.0), req, args).map_err(|error| {
-                        if (!openings.is_empty() || req.selection().is_some())
+                        if (!openings.is_empty()
+                            || req.selection().is_some()
+                            || policy == Some(registry::Lineage::Offset))
                             && matches!(
                                 error,
                                 KernelError::InvalidDimensions | KernelError::OperationFailed
@@ -686,6 +782,9 @@ impl Kernel for Occt {
                         Ok(root)
                     }
                     Some(registry::Lineage::Draft) => body()?.deformed(shape),
+                    Some(registry::Lineage::Offset) => {
+                        body()?.offset_skin(shape, req.args()["round"].as_f64() == Some(1.))
+                    }
                     None => body()?.follow(shape),
                     Some(
                         policy @ (registry::Lineage::Replica

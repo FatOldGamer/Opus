@@ -39,6 +39,7 @@ impl Providers {
             (loft_descriptor(), loft as Handler),
             (shell_descriptor(), shell as Handler),
             (draft_descriptor(), draft as Handler),
+            (offset_descriptor(), offset as Handler),
         ])
     }
 
@@ -64,6 +65,32 @@ impl Providers {
             .copied()
             .ok_or(Error::InvalidArgument)
     }
+}
+
+fn offset_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.offset".into(),
+        version: 1,
+        ports: [
+            ("distance".into(), Unit::Length),
+            ("round".into(), Unit::Scalar),
+        ]
+        .into(),
+        lineage: Some(Lineage::Offset),
+    }
+}
+
+fn offset(parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let round = match args["round"].as_f64() {
+        Some(1.) => true,
+        Some(0.) => false,
+        _ => return Err(Error::InvalidArgument),
+    };
+    let distance = args["distance"].as_f64().ok_or(Error::InvalidArgument)?;
+    parent
+        .ok_or(Error::InvalidArgument)?
+        .offset(distance, round)
 }
 
 fn draft_descriptor() -> Descriptor {

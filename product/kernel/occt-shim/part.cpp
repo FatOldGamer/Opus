@@ -100,6 +100,8 @@ void bytes(const void *src, size_t count, OpusBytes *out) {
 #include "loft.hxx"
 #include "hollow.hxx"
 #include "draft.hxx"
+#include "offset.hxx"
+#include "volume.hxx"
 
 static int sweep_in(const OpusPoint *p, size_t n, double amount, int revolve, const double *frame,
                     OpusShape **out) {
@@ -360,14 +362,12 @@ int opus_properties(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinder
         TopExp::MapShapes(base->shape, TopAbs_FACE, faces);
         TopExp::MapShapes(base->shape, TopAbs_EDGE, edges);
         TopExp::MapShapes(base->shape, TopAbs_SOLID, solids);
-        GProp_GProps volume;
-        BRepGProp::VolumeProperties(base->shape, volume);
-        *out = {volume.Mass(), size_t(faces.Size()), size_t(edges.Size()), size_t(solids.Size()),
-                0};
         std::vector<std::array<double, 3>> holes;
+        bool spherical = false;
         for (size_t i = 1; i <= faces.Size(); ++i) {
             auto face = TopoDS::Face(faces(i));
             BRepAdaptor_Surface s(face);
+            spherical |= s.GetType() == GeomAbs_Sphere;
             if (s.GetType() != GeomAbs_Cylinder)
                 continue;
             const auto cylinder = s.Cylinder();
@@ -380,6 +380,15 @@ int opus_properties(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinder
                 continue;
             holes.push_back({cylinder.Location().X(), cylinder.Location().Y(), cylinder.Radius()});
         }
+        double mass;
+        if (spherical) {
+            mass = spherical_volume(base->shape);
+        } else {
+            GProp_GProps volume;
+            BRepGProp::VolumeProperties(base->shape, volume);
+            mass = volume.Mass();
+        }
+        *out = {mass, size_t(faces.Size()), size_t(edges.Size()), size_t(solids.Size()), 0};
         std::sort(holes.begin(), holes.end());
         static_assert(sizeof(holes[0]) == 3 * sizeof(double));
         bytes(holes.data(), holes.size() * sizeof(holes[0]), cylinders);

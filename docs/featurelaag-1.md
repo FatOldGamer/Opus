@@ -69,6 +69,8 @@ Kies één gesloten lichaam en de getekende afstand tot de huid. Positief vergro
 
 Bij weigering verschijnt `feature.offset.refused` met afstand, zijde en overgang. “De buitenkant kon niet 1 mm worden verplaatst. Controleer de afstand en de overgangen. Het model is ongewijzigd.”
 
+Zie [registratie en voorvertoning van offset](OPW2.md#offset) en de [onafhankelijke maatproef](../contracts/featurelaag1/offset/contract.md).
+
 **Voor alle drie de weigeringen** blijft de gepubliceerde revisie met haar geometrie, expressies, verwijzingen en historie intact. Opus probeert geen kleinere maat, andere selectie, andere werker of tweede methode. De ontwerper kan de invoer zelf wijzigen en opnieuw bevestigen. De [drie JSON-voorbeelden](featurelaag-1-weigeringen.json) onderscheiden de foutcode en de oorspronkelijke parameters van de vertaalde tekst. Het zijn bewust opgelegde weigeringen van geldige aanvragen. Ze zeggen niets over de maakbaarheid van de voorbeeldvormen.
 
 Ongeldige invoer, een geblokkeerde verwijzing, een ontbrekende bewerking, een ongeldig resultaat, procesverlies, tijdslimiet en annulering blijven afzonderlijke foutsoorten. Een weigering van een bewerking bewijst op zichzelf niet dat het ontwerp onmogelijk is.

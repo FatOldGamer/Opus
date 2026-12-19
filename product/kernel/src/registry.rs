@@ -61,6 +61,8 @@ pub enum Lineage {
     Openings,
     /// Faces rotate about a neutral support and retain their individual identities.
     Draft,
+    /// Parallel skin. A sharp edge may disappear into a generated transition.
+    Offset,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -337,6 +339,19 @@ pub struct Refusal {
 
 impl Refusal {
     pub fn message_nl(&self) -> String {
+        if self.code == "feature.offset.refused"
+            && let Some(number) = self.parameters["signed_distance_mm"].as_f64()
+        {
+            let d = number.abs().to_string().replace('.', ",");
+            let side = if number < 0. {
+                "binnenkant"
+            } else {
+                "buitenkant"
+            };
+            return format!(
+                "De {side} kon niet {d} mm worden verplaatst. Controleer de afstand en de overgangen. Het model is ongewijzigd."
+            );
+        }
         if self.code == "feature.draft.refused"
             && let Some(number) = self.parameters["angle_deg"].as_f64()
         {
@@ -400,6 +415,12 @@ impl Invocation {
                     "angle_deg":self.args["angle"],
                     "side":if self.args["angle"].as_f64().is_some_and(|a| a < 0.) {"outward"}else{"inward"}
                 })
+            } else if self.descriptor().lineage == Some(Lineage::Offset) {
+                serde_json::json!({
+                    "signed_distance_mm": self.args["distance"],
+                    "side": if self.args["distance"].as_f64().is_some_and(|d| d < 0.) {"inward"}else{"outward"},
+                    "transition": if self.args["round"].as_f64()==Some(1.) {"round"}else{"sharp"},
+                })
             } else {
                 serde_json::json!({
                     "thickness_mm":self.args["thickness"],
@@ -413,8 +434,11 @@ impl Invocation {
         &self.registration.descriptor
     }
     pub fn source_id(&self) -> Option<&str> {
-        (self.source.is_some() || !self.openings.is_empty() || self.selection.is_some())
-            .then_some(self.feature.as_str())
+        (self.source.is_some()
+            || !self.openings.is_empty()
+            || self.selection.is_some()
+            || self.descriptor().lineage == Some(Lineage::Offset))
+        .then_some(self.feature.as_str())
     }
     pub fn owner(&self) -> &str {
         &self.registration.owner
@@ -466,6 +490,9 @@ impl Registry {
                     || descriptor.ports.contains_key("path")))
             || (descriptor.lineage == Some(Lineage::Sections)
                 && descriptor.ports.contains_key("sections"))
+            || (descriptor.lineage == Some(Lineage::Offset)
+                && (descriptor.ports.get("distance") != Some(&Unit::Length)
+                    || descriptor.ports.get("round") != Some(&Unit::Scalar)))
             || (descriptor.lineage == Some(Lineage::Draft)
                 && (["faces", "neutral", "neutral_plane", "neutral_edge"]
                     .iter()
@@ -622,6 +649,10 @@ impl Registry {
             if !values.contains_key(port) {
                 return Err(RegistryError::MissingPort(port.clone()));
             }
+        }
+        if route.descriptor.lineage == Some(Lineage::Offset) && !matches!(values["round"], 0. | 1.)
+        {
+            return Err(RegistryError::InvalidNumber("round".into()));
         }
         let mut args = Value::Object(
             values

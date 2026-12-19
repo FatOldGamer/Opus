@@ -42,6 +42,7 @@ impl Shape {
         Ok(owned)
     }
     /// OCCT shape type, length or area, and centre of mass of one edge or face.
+    /// A vertex has zero measure and reports its own position.
     pub fn witness(&self, [index, orientation]: Member) -> Result<[f64; 5], Error> {
         let mut out = [0.0; 5];
         // SAFETY: this synchronous call validates both scalar arguments against

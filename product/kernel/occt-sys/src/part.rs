@@ -72,6 +72,7 @@ struct PathSpan {
 }
 
 unsafe extern "C" {
+    fn opus_offset(body: *const c_void, distance: f64, rounded: i32, out: *mut *mut c_void) -> i32;
     fn opus_draft(
         body: *const c_void,
         faces: *const Member,
@@ -141,6 +142,7 @@ unsafe extern "C" {
         out: *mut *mut c_void,
     ) -> i32;
     fn opus_plane(body: *const c_void, index: usize, orientation: usize, out: *mut f64) -> i32;
+    fn opus_curvature(body: *const c_void, index: usize, orientation: usize, out: *mut f64) -> i32;
     fn opus_cut(
         body: *const c_void,
         centers: *const [f64; 2],
@@ -384,6 +386,13 @@ impl Shape {
         status(unsafe { opus_plane(self.0.as_ptr(), i, o, a.as_mut_ptr()) })?;
         Ok([[a[0], a[1], a[2]], [a[3], a[4], a[5]]])
     }
+    /// Radius (negative on the inside of a cavity) and cylinder axis, zero axis for a sphere.
+    pub fn curvature(&self, [i, o]: Member) -> Result<[f64; 4], Error> {
+        let mut a = [0.; 4];
+        // SAFETY: the live body owns the face. The shim writes exactly four doubles on success.
+        status(unsafe { opus_curvature(self.0.as_ptr(), i, o, a.as_mut_ptr()) })?;
+        Ok(a)
+    }
     pub fn holes(
         &self,
         centers: &[[f64; 2]],
@@ -413,6 +422,16 @@ impl Shape {
             )
         })
     }
+    /// Move every face by a signed distance along the outward normal.
+    /// Where neighbouring faces separate, choose round or sharp joins explicitly.
+    pub fn offset(&self, distance: f64, round: bool) -> Result<Self, Error> {
+        if !distance.is_finite() || distance == 0. {
+            return Err(Error::InvalidArgument);
+        }
+        // SAFETY: the shim works on a deep copy and transfers only a complete result.
+        shape(|out| unsafe { opus_offset(self.0.as_ptr(), distance, round.into(), out) })
+    }
+
     /// Tilt planar faces about a neutral face or edge. Positive angles remove
     /// material in the pull direction. All indices belong to this input shape.
     pub fn draft(
@@ -532,6 +551,133 @@ impl Shape {
             solids: m.solids,
             holes,
         })
+    }
+}
+
+#[cfg(test)]
+mod offset_tests {
+    use super::*;
+    use std::{collections::BTreeSet, f64::consts::PI};
+
+    fn block() -> Shape {
+        Shape::sweep(&[[0., 0.], [40., 0.], [40., 24.], [0., 24.]], 10., false).unwrap()
+    }
+
+    #[test]
+    fn offset_sharp_intersections_follow_both_incident_faces() {
+        let input = block();
+        let original = input.brep().unwrap();
+        let t = input.topology().unwrap();
+        for (d, round) in [(1., false), (-1., false), (-1., true)] {
+            let body = input.offset(d, round).unwrap();
+            let result = body.topology().unwrap();
+            let m = body.measure().unwrap();
+            let volume = (40. + 2. * d) * (24. + 2. * d) * (10. + 2. * d);
+            assert!(m.valid && (m.volume - volume).abs() < 1e-7);
+            assert_eq!((m.faces, m.edges, m.solids), (6, 12, 1));
+            let mut images = BTreeSet::new();
+            for (i, &kind) in t.kinds.iter().enumerate() {
+                if matches!(kind, 4 | 6) {
+                    let change = &result.history[i];
+                    assert!(!change.deleted && change.generated.is_empty());
+                    assert!(change.retained.is_none());
+                    assert_eq!(change.modified.len(), 1);
+                    let j = change.modified[0][0];
+                    assert!(images.insert(j));
+                    assert_eq!(result.kinds[j], kind);
+                }
+            }
+            assert_eq!(images.len(), 18);
+            let edge = result.history[t.ends[1][0].unwrap()[0]].modified[0];
+            let [_, len, _, y, z] = body.witness(edge).unwrap();
+            assert!((len - 40. - 2. * d).abs() < 1e-7);
+            assert!((y + d).abs() < 1e-7 && (z + d).abs() < 1e-7);
+        }
+        assert_eq!(input.brep().unwrap(), original);
+    }
+
+    #[test]
+    fn offset_round_does_not_bind_source_edges_to_tangent_edges() {
+        let input = block();
+        let t = input.topology().unwrap();
+        let body = input.offset(1., true).unwrap();
+        let result = body.topology().unwrap();
+        let m = body.measure().unwrap();
+        let volume = 9600. + 3200. + PI * (74. + 4. / 3.);
+        assert!(m.valid && (m.volume - volume).abs() < 1e-7);
+        assert_eq!((m.faces, m.solids), (26, 1));
+        let mut images = BTreeSet::new();
+        for (i, &kind) in t.kinds.iter().enumerate() {
+            if !matches!(kind, 6 | 7) {
+                continue;
+            }
+            let change = &result.history[i];
+            assert!(change.deleted && change.retained.is_none() && change.modified.is_empty());
+            assert_eq!(change.generated.len(), 1);
+            let j = change.generated[0][0];
+            assert!(images.insert(j));
+            assert_eq!(result.kinds[j], 4);
+            let [r, x, y, z] = body.curvature([j, 0]).unwrap();
+            assert!((r - 1.).abs() < 1e-7);
+            assert_eq!(body.curvature([j, 1]).unwrap(), [r, x, y, z]);
+            if kind == 6 {
+                assert!((x * x + y * y + z * z - 1.).abs() < 1e-10);
+            } else {
+                assert_eq!([x, y, z], [0.; 3]);
+                let [_, mass, x, y, z] = input.witness([i, 0]).unwrap();
+                assert_eq!(mass, 0.);
+                assert!([0., 40.].contains(&x) && [0., 24.].contains(&y) && [0., 10.].contains(&z));
+            }
+        }
+        assert_eq!(images.len(), 20);
+        let hole = input.holes(&[[20., 12.]], 6., None).unwrap();
+        let radii: Vec<_> = (1..hole.topology().unwrap().kinds.len())
+            .filter_map(|i| hole.curvature([i, 0]).ok())
+            .collect();
+        assert_eq!(radii.len(), 1);
+        assert!((radii[0][0] + 3.).abs() < 1e-7);
+    }
+
+    #[test]
+    fn offset_integrates_spherical_trims_in_3d_after_translation_and_transfer() {
+        for (x, y, l, w, h, r) in [
+            (-12., 20., 30., 10., 5., 2.),
+            (0., 0., 40., 24., 1., 0.25),
+            (0., 0., 41., 25., 11., 1.5),
+        ] {
+            let profile = [[x, y], [x + l, y], [x + l, y + w], [x, y + w]];
+            let base = Shape::sweep(&profile, h, false).unwrap();
+            let body = base.offset(r, true).unwrap();
+            let volume = l * w * h
+                + 2. * r * (l * w + w * h + l * h)
+                + PI * r * r * (l + w + h + 4. * r / 3.);
+            assert!((body.measure().unwrap().volume - volume).abs() < 1e-7);
+            let copy = Shape::thaw(&body.freeze().unwrap()).unwrap();
+            assert!((copy.measure().unwrap().volume - volume).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn offset_refuses_collapse_and_preserves_input_on_cancellation() {
+        let input = block();
+        let original = input.brep().unwrap();
+        let cap = input.topology().unwrap().ends[0][0].unwrap();
+        for member in [cap, [0, 0], [cap[0], 3], [usize::MAX, 0]] {
+            assert_eq!(input.curvature(member), Err(Error::InvalidArgument));
+        }
+        for round in [true, false] {
+            for d in [0., 1e-8, -5., -6., -15., f64::NAN, f64::INFINITY] {
+                assert!(matches!(
+                    input.offset(d, round),
+                    Err(Error::InvalidArgument)
+                ));
+            }
+            let stop = AtomicBool::new(true);
+            let attempt = || input.offset(1., round);
+            assert!(with_cancel(&stop, attempt).is_err());
+            assert!(attempt().unwrap().measure().unwrap().valid);
+            assert_eq!(input.brep().unwrap(), original);
+        }
     }
 }
 

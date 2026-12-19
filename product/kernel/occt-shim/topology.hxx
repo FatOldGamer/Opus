@@ -187,6 +187,12 @@ int opus_witness(const OpusShape *body, size_t index, size_t orientation, double
         return 1;
     return guarded([&] {
         const auto shape = body->members[index - 1].Oriented(TopAbs_Orientation(orientation));
+        if (shape.ShapeType() == TopAbs_VERTEX) {
+            out[0] = double(TopAbs_VERTEX);
+            out[1] = 0;
+            BRep_Tool::Pnt(TopoDS::Vertex(shape)).Coord(out[2], out[3], out[4]);
+            return 0;
+        }
         GProp_GProps properties;
         if (shape.ShapeType() == TopAbs_FACE)
             BRepGProp::SurfaceProperties(shape, properties);

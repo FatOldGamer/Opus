@@ -35,16 +35,26 @@ type Anchors = BTreeMap<&'static str, Vec<RefId>>;
 
 // Select once on the initial part, never by a current index or coordinates.
 // Every later solve, including a full rebuild, must resolve these same pins.
-fn select(hist: &History, profile: bool, openings: bool, neutral: bool) -> Result<Anchors> {
+fn select(
+    hist: &History,
+    profile: bool,
+    call: &opus_kernel::registry::Invocation,
+) -> Result<Anchors> {
     let stage = hist.output().ok_or("missing output")?;
     let mut pins = BTreeMap::new();
-    if neutral {
+    if call.name() == "opus.offset" {
+        for key in ["bottom", "top", "swept:A→B", "swept:B→C"] {
+            pins.insert(key, vec![stage.pin(&RefId::from(key))?]);
+        }
+        return Ok(pins);
+    }
+    if call.selection().is_some() {
         for key in ["swept:A→B", "front_bottom", "top:A→B", "top"] {
             pins.insert(key, vec![stage.pin(&RefId::from(key))?]);
         }
         return Ok(pins);
     }
-    if openings {
+    if !call.openings().is_empty() {
         for key in ["bottom", "swept:A→B"] {
             pins.insert(
                 key,
@@ -104,10 +114,9 @@ fn evaluate(case: &Case, index: usize, lane: usize) -> Result<Value> {
     };
     let binding = json!({"owner":call.owner(),"name":call.name(),"version":call.version()});
     let profile = steps.last().unwrap().1.source_entities().is_some();
-    let openings = !call.openings().is_empty();
-    let neutral = call.selection().is_some();
+    let call = call.clone();
     let mut current = build(&Occt, steps, None)?;
-    let pins = select(&current, profile, openings, neutral)?;
+    let pins = select(&current, profile, &call)?;
     let initial = observe(&current, &pins)?;
     let mut edits = Vec::new();
     for (name, value) in &case.edits {

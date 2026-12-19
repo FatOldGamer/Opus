@@ -28,10 +28,14 @@ int opus_shell(const OpusShape *base, const size_t (*openings)[2], size_t count,
 /* Draft planar walls about a shared neutral face or a straight boundary edge. */
 int opus_draft(const OpusShape *base, const size_t (*faces)[2], size_t count,
                const size_t neutral[2], const double pull[3], double degrees, OpusShape **out);
+/* Closed offset of a single solid. Round joins use arcs where faces separate. */
+int opus_offset(const OpusShape *base, double distance, int rounded, OpusShape **out);
 /* [origin, local unit X, local unit Y] in world coordinates. */
 int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9], OpusShape **out);
 /* [point, outward normal] for one planar face. */
 int opus_plane(const OpusShape *body, size_t index, size_t orientation, double out[6]);
+/* [signed radius, unit axis] for a cylinder, [signed radius, 0, 0, 0] for a sphere. */
+int opus_curvature(const OpusShape *body, size_t index, size_t orientation, double out[4]);
 int opus_holes(const OpusShape *body, const OpusPoint *centers, size_t count, double diameter,
                double depth, int through, OpusShape **out);
 int opus_cut(const OpusShape *body, const OpusPoint *centers, size_t count, double diameter,
@@ -54,7 +58,7 @@ int opus_thaw(const uint8_t *data, size_t size, OpusShape **out);
 /* Native words, one-based global TopExp indices. Zero denotes no image.
    The buffer belongs to the caller and must be released with opus_bytes_free. */
 int opus_topology(const OpusShape *body, OpusBytes *out);
-/* [TopAbs type, mass, center X, Y, Z] for a single edge or surface. */
+/* [TopAbs type, mass, center X, Y, Z] for one vertex (mass 0), edge or face. */
 int opus_witness(const OpusShape *body, size_t index, size_t orientation, double out[5]);
 int opus_bisect(const OpusShape *body, double x, OpusShape **out);
 /* Plane through point, normal of arbitrary nonzero length. Keep adds the original

@@ -30,6 +30,7 @@ const OPS: &[&str] = &[
     "Cut",
     "Finish",
     "Plane",
+    "Curvature",
     "Witness",
     "Brep",
     "Validate",
@@ -118,6 +119,7 @@ impl Capabilities {
             Task::Cut(..) => "Cut",
             Task::Finish(..) => "Finish",
             Task::Plane(..) => "Plane",
+            Task::Curvature(..) => "Curvature",
             Task::Witness(..) => "Witness",
             Task::Brep => "Brep",
             Task::Validate(n) | Task::Measure(n) if *n > self.limits[2] => return false,
@@ -224,6 +226,7 @@ enum Task {
     Cut(Vec<[f64; 2]>, f64, Option<f64>, bool),
     Finish(f64, bool, Member),
     Plane(Member),
+    Curvature(Member),
     Witness(Vec<Member>),
     Brep,
     Validate(usize),
@@ -261,6 +264,7 @@ impl Task {
             Self::Cut(p, d, h, _) => points(p) && d.is_finite() && h.is_none_or(f64::is_finite),
             Self::Bisect(x) | Self::Finish(x, _, _) => x.is_finite(),
             Self::Plane(_)
+            | Self::Curvature(_)
             | Self::Witness(_)
             | Self::Brep
             | Self::Properties
@@ -282,6 +286,7 @@ enum Answer {
     Measured(crate::Properties, bool),
     Snapshot(bool),
     Plane([[f64; 3]; 2]),
+    Curvature([f64; 4]),
     Witness(Vec<[f64; 5]>),
     Shape(bool),
     Plan1(Vec<plan::Item>),
@@ -374,6 +379,7 @@ fn compatible(task: &Task, reply: &Answer, image: bool, topo: bool) -> bool {
         | (T::Properties, A::Properties(_))
         | (T::Measure(_), A::Measured(..))
         | (T::Plane(_), A::Plane(_))
+        | (T::Curvature(_), A::Curvature(_))
         | (T::Validate(_) | T::Distinct, A::Value(_))
         | (T::Plan1(_), A::PlanError(..)) => empty,
         (T::Witness(members), A::Witness(records)) => empty && members.len() == records.len(),
@@ -795,6 +801,13 @@ impl Shape {
             Err(KernelError::WorkerProtocol)
         }
     }
+    pub fn curvature(&self, m: Member) -> Result<[f64; 4], KernelError> {
+        if let Answer::Curvature(p) = dispatch(Some(self), None, Task::Curvature(m))?.1.result {
+            Ok(p)
+        } else {
+            Err(KernelError::WorkerProtocol)
+        }
+    }
     pub fn witnesses(&self, ms: Vec<Member>) -> Result<Vec<[f64; 5]>, KernelError> {
         let n = ms.len();
         if let Answer::Witness(w) = dispatch(Some(self), None, Task::Witness(ms))?.1.result
@@ -973,6 +986,7 @@ impl Engine {
             Task::Cut(p, d, depth, local) => get()?.cut(&p, d, depth, local)?,
             Task::Finish(s, c, m) => get()?.finish(s, c, m)?,
             Task::Plane(m) => return Ok(Answer::Plane(get()?.plane(m)?)),
+            Task::Curvature(m) => return Ok(Answer::Curvature(get()?.curvature(m)?)),
             Task::Witness(ms) => {
                 return Ok(Answer::Witness(
                     ms.into_iter()
@@ -1138,6 +1152,25 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
     let restored = Body::thaw(&frozen).unwrap();
     assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     assert_eq!(restored.ports().unwrap(), ports);
+    let grow = crate::registry::available()
+        .unwrap()
+        .bind_feature(
+            "outside",
+            "opus.offset",
+            1,
+            [("distance".into(), 1.), ("round".into(), 1.)].into(),
+        )
+        .unwrap();
+    let grown = Occt.apply(Some(&restored), &grow).unwrap();
+    let proof = (Occt.serialize(&grown).unwrap(), grown.ports().unwrap());
+    KILL_ON_SEND.set(true);
+    assert!(matches!(
+        Occt.serialize(&grown),
+        Err(KernelError::WorkerExited(_))
+    ));
+    assert_eq!(Occt.serialize(&grown).unwrap(), proof.0);
+    assert_eq!(grown.ports().unwrap(), proof.1);
+    assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     let tilt = crate::registry::available()
         .unwrap()
         .bind_faces(

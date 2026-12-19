@@ -96,7 +96,9 @@ jobs:
           python -B contracts/featurelaag1/shell/run.py $kernelWorker --out "$env:RUNNER_TEMP/shell.json"
           python -B contracts/featurelaag1/shell/run.py --replay "$env:RUNNER_TEMP/shell.json"
           python -B contracts/featurelaag1/draft/run.py $kernelWorker --out "$env:RUNNER_TEMP/draft.json"
+          python -B contracts/featurelaag1/offset/run.py $kernelWorker --out "$env:RUNNER_TEMP/offset.json"
           python -B contracts/featurelaag1/draft/run.py --replay "$env:RUNNER_TEMP/draft.json"
+          python -B contracts/featurelaag1/offset/run.py --replay "$env:RUNNER_TEMP/offset.json"
           python -B contracts/worker_acceptance.py "$env:RUNNER_TEMP/worker-acceptance" --target $release --worker $kernelWorker
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
@@ -125,6 +127,7 @@ jobs:
             ${{ runner.temp }}/loft.json
             ${{ runner.temp }}/shell.json
             ${{ runner.temp }}/draft.json
+            ${{ runner.temp }}/offset.json
             ${{ runner.temp }}/worker-acceptance/
             ${{ runner.temp }}/geometry/
   asan:
