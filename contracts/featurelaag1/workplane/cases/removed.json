@@ -1,0 +1,66 @@
+{
+  "source": {
+    "id": "block",
+    "size_mm": [
+      40,
+      24,
+      20
+    ]
+  },
+  "parameters": [
+    [
+      "D",
+      "6 mm"
+    ]
+  ],
+  "plane": {
+    "id": "wp",
+    "kind": "opus.work-plane",
+    "version": 1,
+    "face": "top",
+    "datum_mm": [
+      2,
+      3,
+      7
+    ],
+    "x_direction": [
+      1,
+      0,
+      0
+    ],
+    "distance": "-D/2",
+    "reverse": false
+  },
+  "profile": {
+    "entities": [
+      "p",
+      "q",
+      "r",
+      "s"
+    ],
+    "points_mm": [
+      [
+        0,
+        0
+      ],
+      [
+        6,
+        0
+      ],
+      [
+        6,
+        4
+      ],
+      [
+        0,
+        4
+      ]
+    ],
+    "height_mm": 2
+  },
+  "edits": [
+    {
+      "remove": true
+    }
+  ]
+}

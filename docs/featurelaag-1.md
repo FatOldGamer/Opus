@@ -17,6 +17,8 @@ Voor selectie, publicatie en opslag gelden [C06](../contracts/C06/contract.md), 
 
 Kies één vlakke drager, een getekende afstand en de positieve richting. Een afstand van nul laat het werkvlak samenvallen met de drager. Leg het lokale nulpunt en de richting van de X-as vast. De normaal en de X-as bepalen de Y-as volgens de rechterhandregel. Schetsen behouden hun lokale maten als de drager beweegt. Bij een verdwenen drager of een onbepaalde as stopt de afhankelijke schets. Op een drager op Z = 20 met normaal +Z geeft −3 een vlak op Z = 17 zonder materiaalwijziging.
 
+[Werkvlak en lokale schetscoördinaten](OPW2.md#werkvlak) beschrijft de plaatsing en opslag. Het [analytische contract](../contracts/featurelaag1/workplane/contract.md) controleert de zes zijden van een blok.
+
 ### Extrusie en omwenteling
 
 Kies één gesloten profiel. Bij extrusie bepaal je de richting en hoogte. Bij omwenteling kies je één as en de draaihoek. Bewaar ook de segmenten van de schets als bronnen voor de zijvlakken. Voor een rechthoek van 40 × 24 met hoogte 10 is de inhoud 9.600 mm³. Bij het sluiten van een omwenteling tot 360° vervalt een eerder eindvlak. Een maat op dat eindvlak vraagt herstel.

@@ -306,3 +306,16 @@ De [registratie](../product/kernel/src/remote/providers.rs) van `opus.draft` ver
 3. [Body::preview_offset](../product/kernel/src/lib.rs) geeft de berekende vorm, afstand, keuze en de koppelingen tussen oude randen of punten en nieuwe overgangsvlakken terug zonder publicatie. Gebruik de lokale indices alleen bij dit vormpaar. Voor controle levert de optionele OPW2-vraag `Curvature([index,oriëntatie])` de getekende straal en de drie componenten van de cilinderas. De as van een bol wordt weergegeven als drie nullen. De straal is positief op een uitwendige mantel. Andere oppervlakken weigeren deze specifieke vraag. `Witness` levert voor een hoekpunt [7,0,x,y,z].
 4. Bij mislukking, instorting of onzekere herkomst weigert de werker de bewerking. De documenteigenaar geeft [feature.offset.refused](featurelaag-1-weigeringen.json) met de oorspronkelijke maat, zijde en gekozen overgang. Er is geen tweede methode of automatische maatcorrectie. Verlies van het proces en annulering volgen de bestaande afzonderlijke routes.
 5. De [analytische toets](../contracts/featurelaag1/offset/contract.md) bestrijkt blokken en driehoekige prisma’s. Vrije vormen, samengestelde lichamen en willekeurige veranderingen van topologie vallen buiten het aangetoonde bereik. Een afzonderlijke STEP-crashproef meet de procesbewaking en het behoud van de revisie.
+
+## Werkvlak
+
+Een werkvlak is een blijvende plaatsing in het document. Het geometrische resultaat is een assenstelsel. Het volume van het onderdeel blijft gelijk. De documenteigenaar `opus.document` registreert `opus.work-plane` versie 1 met een getekende afstand als lengte en de richtingkeuze als scalair. De [plaatsingsmodule](../product/features/src/placement.rs) leest de expressie met de huidige parameters en controleert het schema via het register. Alleen de bestaande vraag `Plane` voor de vastgelegde drager gaat naar de geometriewerker. Een afhankelijke schets kan via de bestaande vraag `Prism` een afzonderlijk proeflichaam vormen.
+
+```json
+{"kind":"registered","id":"wp","name":"opus.work-plane","version":1,
+ "reference":{"name":"top","expected":{"feature":"block","operation":"extrude",
+              "role":"cap_top","entities":["A","B","C","D"]}},
+ "datum_mm":[2,3,7],"x_direction":[1,0,0],"distance":"-D/2","reverse":false}
+```
+
+Projecteer het opgegeven nulpunt op het vlak en verplaats de oorsprong langs de gekozen normaal. Projecteer de X-richting in het vlak, normaliseer en construeer de Y-as met de rechterhandregel. Omkeren van de normaal keert de Y-as en de positieve afstandsrichting om. De lokale schetsmaten blijven behouden. De plaatsing kan als `placed.support` in het bestaande onderdeelbestand worden opgeslagen. Bij heropening worden drager en afstand opnieuw bepaald. Zowel bij een verdwenen of vervangen bron als bij een gesplitste drager, een onjuiste eenheid of een onbepaalde X-richting stopt de afhankelijke opdracht.

@@ -61,13 +61,11 @@ pub fn inspect(path: &Path) -> Result<Value, Box<dyn Error>> {
     observation["candidates"] = json!(counts);
     observation["edge_lengths_mm"] = json!(lengths);
     if let Some(child) = placed {
-        let frame = child.support.frame(Some(body))?;
-        let profile = child.support.solve(
-            Some(body),
-            &child.sketch,
-            &child.profile,
-            &opus_core::evaluate(&part.parameters)?,
-        )?;
+        let values = opus_core::evaluate(&part.parameters)?;
+        let frame = child.support.frame_with_values(Some(body), &values)?;
+        let profile = child
+            .support
+            .solve(Some(body), &child.sketch, &child.profile, &values)?;
         let pad = profile.extrude(&child.id, child.height_mm)?;
         let props = Occt.measure(&pad)?;
         let links = pad.ports()?;
