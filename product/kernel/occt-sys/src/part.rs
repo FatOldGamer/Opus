@@ -72,6 +72,17 @@ struct PathSpan {
 }
 
 unsafe extern "C" {
+    fn opus_face_hole(
+        body: *const c_void,
+        support: *const usize,
+        centres: *const [f64; 3],
+        count: usize,
+        diameter: f64,
+        depth: f64,
+        through: i32,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_bore_info(body: *const c_void, count: usize, out: *mut [f64; 10]) -> i32;
     fn opus_offset(body: *const c_void, distance: f64, rounded: i32, out: *mut *mut c_void) -> i32;
     fn opus_draft(
         body: *const c_void,
@@ -422,6 +433,57 @@ impl Shape {
             )
         })
     }
+    /// Simultaneous disjoint openings on one pinned surface. A through
+    /// cut uses the actual stock thickness and never accepts a blind depth.
+    pub fn face_hole(
+        &self,
+        support: Member,
+        centres: &[[f64; 3]],
+        diameter: f64,
+        depth: f64,
+        through: bool,
+    ) -> Result<Self, Error> {
+        if !(1..=256).contains(&centres.len())
+            || !centres.iter().flatten().all(|n| n.is_finite())
+            || !diameter.is_finite()
+            || diameter <= 0.
+            || !depth.is_finite()
+            || (through && depth != 0.)
+            || (!through && depth <= 0.)
+        {
+            return Err(Error::InvalidArgument);
+        }
+        // SAFETY: the live body, one member and count contiguous xyz
+        // triples remain borrowed throughout the call. The result is owned.
+        shape(|out| unsafe {
+            opus_face_hole(
+                self.0.as_ptr(),
+                support.as_ptr(),
+                centres.as_ptr(),
+                centres.len(),
+                diameter,
+                depth,
+                through.into(),
+                out,
+            )
+        })
+    }
+
+    /// Native results in tool order: entry, inward axis, end and volume loss.
+    pub fn bore_info(&self, count: usize) -> Result<Vec<[f64; 10]>, Error> {
+        if !(1..=256).contains(&count) {
+            return Err(Error::InvalidArgument);
+        }
+        let mut rows = vec![[0.0; 10]; count];
+        // SAFETY: the synchronous accessor checks the requested count and
+        // writes exactly count rows into an exclusively borrowed buffer.
+        status(unsafe { opus_bore_info(self.0.as_ptr(), count, rows.as_mut_ptr()) })?;
+        if !rows.iter().flatten().all(|v| v.is_finite()) {
+            return Err(Error::KernelFailure);
+        }
+        Ok(rows)
+    }
+
     /// Move every face by a signed distance along the outward normal.
     /// Where neighbouring faces separate, choose round or sharp joins explicitly.
     pub fn offset(&self, distance: f64, round: bool) -> Result<Self, Error> {
@@ -678,6 +740,37 @@ mod offset_tests {
             assert!(attempt().unwrap().measure().unwrap().valid);
             assert_eq!(input.brep().unwrap(), original);
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn bore_capsule_preserves_tool_observations_and_identity() {
+    let input = Shape::sweep(&[[0., 0.], [8., 0.], [8., 10.], [0., 10.]], 6., false).unwrap();
+    let before = input.brep().unwrap();
+    let front = input.topology().unwrap().walls[0][0];
+    let centres = [[2., 0., 3.], [6., 0., 3.]];
+    for (depth, through) in [(3., false), (0., true)] {
+        let make = || input.face_hole(front, &centres, 2., depth, through);
+        assert!(with_cancel(&AtomicBool::new(true), make).is_err());
+        let body = make().unwrap();
+        let t = body.topology().unwrap();
+        let observations = body.bore_info(2).unwrap();
+        assert_eq!(body.bore_info(1), Err(Error::InvalidArgument));
+        for (i, p) in centres.iter().enumerate() {
+            assert_eq!(t.ends[i + 1][0], Some(t.walls[i][0]));
+            assert_eq!(t.ends[i + 1][1].is_none(), through);
+            let row = observations[i];
+            assert_eq!(&row[..3], p);
+            assert_eq!(&row[3..6], &[0., 1., 0.]);
+            let h = if through { 10. } else { depth };
+            assert!((row[7] - h).abs() < 1e-7);
+            assert!((row[9] - h * std::f64::consts::PI).abs() < 1e-7);
+        }
+        let copy = Shape::thaw_transport(&body.freeze_transport().unwrap()).unwrap();
+        assert_eq!(copy.topology().unwrap(), t);
+        assert_eq!(copy.bore_info(2).unwrap(), observations);
+        assert_eq!(input.brep().unwrap(), before);
     }
 }
 

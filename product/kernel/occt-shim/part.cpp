@@ -66,6 +66,7 @@ struct OpusShape {
     double stock_height = 0;
     std::vector<TopoDS_Shape> members;
     std::vector<size_t> topology;
+    std::vector<std::array<double, 10>> bores;
     std::shared_ptr<const Support> support;
     bool localized = false;
 };
@@ -102,6 +103,7 @@ void bytes(const void *src, size_t count, OpusBytes *out) {
 #include "draft.hxx"
 #include "offset.hxx"
 #include "volume.hxx"
+#include "face_hole.hxx"
 
 static int sweep_in(const OpusPoint *p, size_t n, double amount, int revolve, const double *frame,
                     OpusShape **out) {
@@ -383,6 +385,8 @@ int opus_properties(const OpusShape *base, OpusMeasure *out, OpusBytes *cylinder
         double mass;
         if (spherical) {
             mass = spherical_volume(base->shape);
+        } else if (!base->bores.empty()) {
+            mass = bore::volume(base->shape);
         } else {
             GProp_GProps volume;
             BRepGProp::VolumeProperties(base->shape, volume);

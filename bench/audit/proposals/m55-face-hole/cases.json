@@ -1,0 +1,443 @@
+{
+  "bodies": {
+    "block": {
+      "operation": "extrude",
+      "profile": {
+        "A": [0, 0],
+        "B": [40, 0],
+        "C": [40, 24],
+        "D": [0, 24]
+      },
+      "height_mm": 20
+    },
+    "shaft": {
+      "operation": "revolve",
+      "axis": "Z",
+      "radius_mm": 10,
+      "height_mm": 40
+    }
+  },
+  "command": "bore",
+  "cases": {
+    "bottom-blind": {
+      "body": "block",
+      "support": "bottom",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 10, 0]
+        }
+      ]
+    },
+    "bottom-through": {
+      "body": "block",
+      "support": "bottom",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 10, 0]
+        }
+      ]
+    },
+    "top-blind": {
+      "body": "block",
+      "support": "top",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 10, 20]
+        }
+      ]
+    },
+    "top-through": {
+      "body": "block",
+      "support": "top",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 10, 20]
+        }
+      ]
+    },
+    "front-blind": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 0, 10]
+        }
+      ]
+    },
+    "front-through": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 0, 10]
+        }
+      ]
+    },
+    "back-blind": {
+      "body": "block",
+      "support": "back",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 24, 10]
+        }
+      ]
+    },
+    "back-through": {
+      "body": "block",
+      "support": "back",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 24, 10]
+        }
+      ]
+    },
+    "left-blind": {
+      "body": "block",
+      "support": "left",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [0, 10, 10]
+        }
+      ]
+    },
+    "left-through": {
+      "body": "block",
+      "support": "left",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [0, 10, 10]
+        }
+      ]
+    },
+    "right-blind": {
+      "body": "block",
+      "support": "right",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [40, 10, 10]
+        }
+      ]
+    },
+    "right-through": {
+      "body": "block",
+      "support": "right",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [40, 10, 10]
+        }
+      ]
+    },
+    "two-front": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "a",
+          "at": [12, 0, 9]
+        },
+        {
+          "id": "b",
+          "at": [28, 0, 14]
+        }
+      ]
+    },
+    "two-front-reordered": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "b",
+          "at": [28, 0, 14]
+        },
+        {
+          "id": "a",
+          "at": [12, 0, 9]
+        }
+      ]
+    },
+    "two-front-moved": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "b",
+          "at": [29, 0, 11]
+        },
+        {
+          "id": "a",
+          "at": [12, 0, 9]
+        }
+      ]
+    },
+    "radial-blind": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [6, 8, 11]
+        }
+      ]
+    },
+    "two-radial-blind": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "a",
+          "at": [6, 8, 11]
+        },
+        {
+          "id": "b",
+          "at": [-8, 6, 29]
+        }
+      ]
+    },
+    "radial-wide-blind": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 10,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [0, 10, 20]
+        }
+      ]
+    },
+    "radial-through": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [6, 8, 11]
+        }
+      ]
+    },
+    "two-radial-through": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "a",
+          "at": [6, 8, 11]
+        },
+        {
+          "id": "b",
+          "at": [-8, 6, 29]
+        }
+      ]
+    },
+    "radial-wide-through": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 10,
+      "end": {
+        "kind": "through"
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [0, 10, 20]
+        }
+      ]
+    },
+    "reject-wrong-side": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 24, 10]
+        }
+      ]
+    },
+    "reject-off-face": {
+      "body": "block",
+      "support": "right",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [40, 50, 10]
+        }
+      ]
+    },
+    "reject-radial-point": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [6, 7, 9]
+        }
+      ]
+    },
+    "reject-zero": {
+      "body": "block",
+      "support": "front",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 0
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 0, 9]
+        }
+      ]
+    },
+    "reject-partial": {
+      "body": "shaft",
+      "support": "mantle",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "a",
+          "at": [6, 8, 11]
+        },
+        {
+          "id": "b",
+          "at": [-8, 7, 29]
+        }
+      ]
+    },
+    "reject-missing": {
+      "body": "block",
+      "support": "removed",
+      "diameter_mm": 4,
+      "end": {
+        "kind": "blind",
+        "depth_mm": 5
+      },
+      "centres_mm": [
+        {
+          "id": "p",
+          "at": [12, 0, 10]
+        }
+      ]
+    }
+  }
+}

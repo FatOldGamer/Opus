@@ -14,6 +14,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../occt-shim/hollow.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/draft.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/offset.hxx");
+    println!("cargo:rerun-if-changed=../occt-shim/face_hole.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/volume.hxx");
     println!("cargo:rerun-if-changed=../occt-shim/part.h");
     println!("cargo:rerun-if-changed=../occt-shim/worker.h");

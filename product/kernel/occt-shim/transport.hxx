@@ -10,6 +10,7 @@
 namespace {
 namespace transfer {
 constexpr uint32_t version = 0x4f505302;
+constexpr uint32_t with_bores = 0x4f505303;
 struct Writer {
     std::ostringstream stream{std::ios::binary};
     BinTools_ShapeSet shapes;
@@ -21,7 +22,7 @@ struct Writer {
 
     void write(const OpusShape &body) {
         stream.exceptions(std::ios::badbit | std::ios::failbit);
-        scalar(version);
+        scalar(body.bores.empty() ? version : with_bores);
         shapes.SetWithTriangles(true);
         shapes.SetWithNormals(false);
         shapes.SetFormatNb(BinTools_FormatVersion_CURRENT);
@@ -52,6 +53,12 @@ struct Writer {
         scalar(body.topology.size());
         for (auto item : body.topology)
             scalar(item);
+        if (!body.bores.empty()) {
+            scalar(body.bores.size());
+            for (const auto &row : body.bores)
+                for (auto value : row)
+                    scalar(value);
+        }
     }
 };
 
@@ -87,7 +94,8 @@ struct Reader {
     }
 
     void read(OpusShape &body) {
-        if (scalar<uint32_t>() != version)
+        const auto format = scalar<uint32_t>();
+        if (format != version && format != with_bores)
             throw std::runtime_error("invalid capsule version");
         shapes.SetWithTriangles(true);
         shapes.Read(stream);
@@ -120,6 +128,18 @@ struct Reader {
         body.topology.resize(count());
         for (auto &item : body.topology)
             item = scalar<size_t>();
+        if (format == with_bores) {
+            const auto n = count();
+            if (!n || n > 256)
+                throw std::runtime_error("invalid capsule bore count");
+            body.bores.resize(n);
+            for (auto &row : body.bores)
+                for (auto &value : row) {
+                    value = scalar<double>();
+                    if (!std::isfinite(value))
+                        throw std::runtime_error("invalid capsule bore data");
+                }
+        }
         if (stream.tellg() != std::streampos(limit))
             throw std::runtime_error("trailing capsule bytes");
     }

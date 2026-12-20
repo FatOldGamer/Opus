@@ -194,7 +194,9 @@ int opus_witness(const OpusShape *body, size_t index, size_t orientation, double
             return 0;
         }
         GProp_GProps properties;
-        if (shape.ShapeType() == TopAbs_FACE)
+        if (shape.ShapeType() == TopAbs_FACE && !body->bores.empty())
+            BRepGProp::SurfaceProperties(shape, properties, 1e-11);
+        else if (shape.ShapeType() == TopAbs_FACE)
             BRepGProp::SurfaceProperties(shape, properties);
         else if (shape.ShapeType() == TopAbs_EDGE)
             BRepGProp::LinearProperties(shape, properties);

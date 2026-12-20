@@ -6,6 +6,21 @@ Voer `python contracts/run.py --adapter legacy --out resultaat.json` uit vanuit 
 
 De [proef voor OPW2.1](worker_acceptance.py) zet één werkprogramma naast de ongewijzigde Rust-adapter in een tijdelijke installatie. Gebruik vanuit de werkboom `python -B contracts/worker_acceptance.py UITVOER --worker PAD`. Het [profiel](deviations/worker-2.1.json) borgt de 67 antwoorden, geen nieuwe ontbrekende ondersteuning en een gedetecteerde volumefout. Het [register](deviations/rust.json) verbergt geen fouten. De twaalf bestaande ontbrekende gevallen tellen nooit als geslaagd. De [driehoekscontrole](mesh/contract.md) heeft een aparte invoer en eigen analytische controles. Die veranderen de 67 vergelijkingsgevallen niet.
 
+## Reproduceerbaarheid per platform
+
+Houd de controles op integriteit, berekende gelijkheid en overdraagbaarheid apart. Dit geldt ook voor [de bewaakte werkprocessen](../docs/werkprocessen.md#vergelijking-van-platforms).
+
+| Bewijs | Zelfde platform en vastgelegde bouw | Tussen platforms |
+|---|---|---|
+| Invoer, bronnen en verzegelde bestanden | SHA-256 per bestand exact | Controleer ieder bestand exact tegen zijn eigen zegel. Gebruik dezelfde bevroren invoer. |
+| Identiteit | Exact | Exacte document- en feature-ID, drager, rol, schets-ID’s, afleiding, selectie, patroonpositie, historie en logische topologie. Controleer ook de vereiste keuze of weigering. |
+| Meetwaarden | Per veld volgens het orakel | Beide opnamen afzonderlijk tegen hetzelfde orakel en onderling volgens de vastgelegde veldtoleranties. Rapporteer maximale verschillen met eenheid. |
+| Gewone B-rep en poortbewijs | Identieke bytes of SHA-256 bij volledige en incrementele opbouw en tussen werkeraantallen, zoals het contract voorschrijft | Tel gelijke en afwijkende digests apart. Vergelijk bij afwijking de inhoud. Een verschil in een binaire vorm of een meetgetal in het poortbewijs bewijst op zichzelf geen verschil in identiteit. |
+
+Een digest over uitsluitend canoniek vastgelegde identiteiten is platformonafhankelijk. Een gecombineerde hash met meetwaarden, lokale indices of representatiegegevens is dat niet. Vergelijk logische verbanden via de blijvende identiteiten, nooit alleen via lokale nummers of aantallen. Bij onvoldoende bewijs is de overeenkomst niet vast te stellen. Acceptatie van meetverschillen binnen tolerantie mag nooit een andere binding of een andere topologie verbergen.
+
+De bestaande uitzondering voor de [STEP-beschermingsproef](../docs/ADR-011.md) betreft uitsluitend de toegestane uitkomst van die proef. Leg het werkelijke onderscheid tussen weigering en procesverlies vast, en toets in beide gevallen behoud van de publicatie, vrijgave en herstel. Verbreed hiermee geen ander contract.
+
 ## Adapterprotocol versie 1
 
 `--adapter rust` kiest de releasebinary van de productworkspace. De adapter meldt een nog niet geïmplementeerde job met precies `{"error":{"type":"unsupported"}}` naast ID en tijd. De runner telt deze apart onder `counts.unsupported`. Exitcode 3 betekent dat alleen niet-ondersteunde jobs openstaan. Bij een inhoudelijke fout is de exitcode 1. De registers in `deviations/` beschrijven de vijf bekende legacy-afwijkingen en de drie toegestane sleepafwijkingen voor een toekomstige Rust-solve. Het rapport toont welke daarvan werkelijk optraden.

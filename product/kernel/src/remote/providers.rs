@@ -40,6 +40,7 @@ impl Providers {
             (shell_descriptor(), shell as Handler),
             (draft_descriptor(), draft as Handler),
             (offset_descriptor(), offset as Handler),
+            (face_hole_descriptor(), face_hole as Handler),
         ])
     }
 
@@ -65,6 +66,41 @@ impl Providers {
             .copied()
             .ok_or(Error::InvalidArgument)
     }
+}
+
+fn face_hole_descriptor() -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: "opus.face-hole".into(),
+        version: 1,
+        ports: [
+            ("diameter".into(), Unit::Length),
+            ("depth".into(), Unit::Length),
+            ("through".into(), Unit::Scalar),
+        ]
+        .into(),
+        lineage: Some(Lineage::Bores),
+    }
+}
+
+fn face_hole(parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let support =
+        serde_json::from_value(args["support"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let centres: Vec<[f64; 3]> =
+        serde_json::from_value(args["centres"].clone()).map_err(|_| Error::InvalidArgument)?;
+    let number = |name: &str| args[name].as_f64().ok_or(Error::InvalidArgument);
+    let through = match number("through")? {
+        0. => false,
+        1. => true,
+        _ => return Err(Error::InvalidArgument),
+    };
+    parent.ok_or(Error::InvalidArgument)?.face_hole(
+        support,
+        &centres,
+        number("diameter")?,
+        number("depth")?,
+        through,
+    )
 }
 
 fn offset_descriptor() -> Descriptor {

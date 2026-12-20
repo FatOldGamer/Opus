@@ -35,6 +35,7 @@ pub enum Primitive {
     Extrude,
     Revolve,
     Profile,
+    FaceHole,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +46,8 @@ pub enum Role {
     Swept,
     CapBottom,
     CapTop,
+    BoreWall,
+    BoreFloor,
 }
 
 impl Role {
@@ -120,6 +123,16 @@ impl From<&str> for RefId {
     }
 }
 impl RefId {
+    /// The length prefix separates arbitrary UTF-8 feature and centre IDs.
+    /// Neither ordering nor the position of the tool occurs in this name.
+    pub fn bore_wall(feature: &str, centre: &str) -> Self {
+        Self::from(format!("bore:{}:{feature}:wall:{centre}", feature.len()).as_str())
+    }
+
+    pub fn bore_floor(feature: &str, centre: &str) -> Self {
+        Self::from(format!("bore:{}:{feature}:floor:{centre}", feature.len()).as_str())
+    }
+
     /// Existing hole commands support the original stock plane only.
     pub fn accepts_stock_plane(anchor: Option<&str>) -> bool {
         matches!(anchor, None | Some("face" | "top"))

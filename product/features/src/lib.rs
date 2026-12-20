@@ -90,8 +90,16 @@ struct Feature {
     faces: Option<Vec<RefId>>,
     neutral_edge: Option<RefId>,
     neutral_plane: Option<RefId>,
+    support: Option<RefId>,
+    centres: Option<Vec<Centre>>,
     #[serde(default)]
     suppressed: bool,
+}
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Centre {
+    id: String,
+    at: [Expression; 3],
 }
 #[derive(Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -197,6 +205,7 @@ impl Part {
             let version = f.operation_version.unwrap_or(1);
             let has_selection =
                 f.faces.is_some() || f.neutral_edge.is_some() || f.neutral_plane.is_some();
+            let has_centres = f.centres.is_some() || f.support.is_some();
             if f.kind.contains('.') {
                 if f.anchor.is_some() {
                     return Err("feature.unsupported_anchor".into());
@@ -225,6 +234,32 @@ impl Part {
                     if args.insert(port.clone(), value).is_some() {
                         return Err("feature.duplicate_port".into());
                     }
+                }
+                if has_centres {
+                    if has_selection
+                        || f.open_faces.is_some()
+                        || f.path.is_some()
+                        || f.sections.is_some()
+                    {
+                        return Err("feature.conflicting_inputs".into());
+                    }
+                    let support = f.support.clone().ok_or("feature.missing_port support")?;
+                    let centres = f.centres.as_ref().ok_or("feature.missing_port centres")?;
+                    if !(1..=256).contains(&centres.len()) {
+                        return Err("feature.invalid_centres".into());
+                    }
+                    let mm = |v| resolve(v, table, Dimension::Length);
+                    let centres = centres
+                        .iter()
+                        .map(|centre| {
+                            let [x, y, z] = &centre.at;
+                            Ok((centre.id.clone(), [mm(x)?, mm(y)?, mm(z)?]))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let selected = registry::BoreSelection { support, centres };
+                    let op = index.bind_bores(&f.id, &f.kind, version, args, selected)?;
+                    steps.push((f.id.clone(), op));
+                    continue;
                 }
                 if has_selection {
                     if f.open_faces.is_some() || f.path.is_some() || f.sections.is_some() {
@@ -299,6 +334,9 @@ impl Part {
             }
             if f.path.is_some() {
                 return Err("feature.unknown_port path".into());
+            }
+            if has_centres {
+                return Err("feature.unknown_port centres".into());
             }
             if f.sections.is_some() {
                 return Err("feature.unknown_port sections".into());

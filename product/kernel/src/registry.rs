@@ -63,6 +63,8 @@ pub enum Lineage {
     Draft,
     /// Parallel skin. A sharp edge may disappear into a generated transition.
     Offset,
+    /// One pinned support, one wall and an optional floor per named centre.
+    Bores,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,6 +77,23 @@ pub enum Neutral {
 pub struct FaceSelection {
     pub faces: Vec<RefId>,
     pub neutral: Neutral,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoreSelection {
+    pub support: RefId,
+    pub centres: Vec<(String, [f64; 3])>,
+}
+
+fn centres(v: &Value) -> bool {
+    v.as_array().is_some_and(|rows| {
+        (1..=256).contains(&rows.len())
+            && rows.iter().all(|row| {
+                row.as_array().is_some_and(|xyz| {
+                    xyz.len() == 3 && xyz.iter().all(|n| n.as_f64().is_some_and(f64::is_finite))
+                })
+            })
+    })
 }
 
 fn member(v: &Value) -> bool {
@@ -112,6 +131,7 @@ enum StructuredInput<'a> {
     Sections(Vec<SectionInput>),
     Openings(Vec<RefId>),
     Faces(FaceSelection),
+    Bores(BoreSelection),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -270,6 +290,15 @@ impl Descriptor {
                 Some(Lineage::Sections) if sections_values(&args["sections"]) => 1,
                 Some(Lineage::Openings) if members(&args["openings"]) => 1,
                 Some(Lineage::Draft) if members(&args["faces"]) && member(&args["neutral"]) => 2,
+                Some(Lineage::Bores) => {
+                    if !member(&args["support"])
+                        || !centres(&args["centres"])
+                        || !matches!(args["through"].as_f64(), Some(0. | 1.))
+                    {
+                        return false;
+                    }
+                    2
+                }
                 Some(Lineage::Sections | Lineage::Profile | Lineage::Openings | Lineage::Draft) => {
                     return false;
                 }
@@ -327,6 +356,7 @@ pub struct Invocation {
     pub(crate) source: Option<Arc<Source>>,
     openings: Vec<RefId>,
     selection: Option<Arc<FaceSelection>>,
+    bores: Option<Arc<BoreSelection>>,
     args: Value,
 }
 
@@ -339,6 +369,14 @@ pub struct Refusal {
 
 impl Refusal {
     pub fn message_nl(&self) -> String {
+        if self.code == "feature.face-hole.refused"
+            && let Some(number) = self.parameters["diameter_mm"].as_f64()
+        {
+            let d = number.to_string().replace('.', ",");
+            return format!(
+                "Boren met diameter {d} mm is niet gelukt. Controleer het intreevlak, de middelpunten en de diepte. Het model is ongewijzigd."
+            );
+        }
         if self.code == "feature.offset.refused"
             && let Some(number) = self.parameters["signed_distance_mm"].as_f64()
         {
@@ -398,6 +436,10 @@ impl Invocation {
         self.selection.as_deref()
     }
 
+    pub fn bores(&self) -> Option<&BoreSelection> {
+        self.bores.as_deref()
+    }
+
     pub(crate) fn refused(&self) -> KernelError {
         let name = self.name().strip_prefix("opus.").unwrap_or(self.name());
         KernelError::Refused(Box::new(Refusal {
@@ -414,6 +456,14 @@ impl Invocation {
                     "pull_direction":[self.args["dx"],self.args["dy"],self.args["dz"]],
                     "angle_deg":self.args["angle"],
                     "side":if self.args["angle"].as_f64().is_some_and(|a| a < 0.) {"outward"}else{"inward"}
+                })
+            } else if let Some(selected) = self.bores() {
+                serde_json::json!({
+                    "support":selected.support.name(),
+                    "centres":selected.centres.iter().map(|(id, at)|serde_json::json!({"id":id,"at":at})).collect::<Vec<_>>(),
+                    "diameter_mm":self.args["diameter"],
+                    "depth_mm":self.args["depth"],
+                    "through":self.args["through"].as_f64()==Some(1.),
                 })
             } else if self.descriptor().lineage == Some(Lineage::Offset) {
                 serde_json::json!({
@@ -437,6 +487,7 @@ impl Invocation {
         (self.source.is_some()
             || !self.openings.is_empty()
             || self.selection.is_some()
+            || self.bores.is_some()
             || self.descriptor().lineage == Some(Lineage::Offset))
         .then_some(self.feature.as_str())
     }
@@ -493,6 +544,12 @@ impl Registry {
             || (descriptor.lineage == Some(Lineage::Offset)
                 && (descriptor.ports.get("distance") != Some(&Unit::Length)
                     || descriptor.ports.get("round") != Some(&Unit::Scalar)))
+            || (descriptor.lineage == Some(Lineage::Bores)
+                && (descriptor.ports.contains_key("support")
+                    || descriptor.ports.contains_key("centres")
+                    || descriptor.ports.get("diameter") != Some(&Unit::Length)
+                    || descriptor.ports.get("depth") != Some(&Unit::Length)
+                    || descriptor.ports.get("through") != Some(&Unit::Scalar)))
             || (descriptor.lineage == Some(Lineage::Draft)
                 && (["faces", "neutral", "neutral_plane", "neutral_edge"]
                     .iter()
@@ -610,6 +667,23 @@ impl Registry {
         )
     }
 
+    pub fn bind_bores(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        values: BTreeMap<String, f64>,
+        selection: BoreSelection,
+    ) -> Result<Operation, RegistryError> {
+        self.bind_structured(
+            feature,
+            name,
+            version,
+            values,
+            Some(StructuredInput::Bores(selection)),
+        )
+    }
+
     pub fn bind_openings(
         &self,
         feature: &str,
@@ -662,7 +736,33 @@ impl Registry {
         );
         let mut openings = Vec::new();
         let mut selection = None;
+        let mut bores = None;
         let source = match (route.descriptor.lineage, input) {
+            (Some(Lineage::Bores), Some(StructuredInput::Bores(s))) => {
+                let mut ids = std::collections::BTreeSet::new();
+                if !(1..=256).contains(&s.centres.len())
+                    || s.centres.iter().any(|(id, at)| {
+                        id.trim().is_empty() || !ids.insert(id) || !at.iter().all(|v| v.is_finite())
+                    })
+                {
+                    return Err(RegistryError::InvalidDescriptor("centres".into()));
+                }
+                if !matches!(args["through"].as_f64(), Some(0. | 1.)) {
+                    return Err(RegistryError::InvalidNumber("through".into()));
+                }
+                // Persistent identities and support provenance are part of
+                // invocation equality, never of the native argument payload.
+                args["centres"] =
+                    serde_json::json!(s.centres.iter().map(|(_, p)| p).collect::<Vec<_>>());
+                bores = Some(Arc::new(s));
+                None
+            }
+            (Some(Lineage::Bores), None) => {
+                return Err(RegistryError::MissingPort("support".into()));
+            }
+            (_, Some(StructuredInput::Bores(_))) => {
+                return Err(RegistryError::UnknownPort("centres".into()));
+            }
             (Some(Lineage::Draft), Some(StructuredInput::Faces(s))) => {
                 if !(1..=256).contains(&s.faces.len()) {
                     return Err(RegistryError::InvalidDescriptor("faces".into()));
@@ -737,6 +837,7 @@ impl Registry {
             source,
             openings,
             selection,
+            bores,
             args,
         }))
     }

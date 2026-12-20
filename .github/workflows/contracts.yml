@@ -101,6 +101,8 @@ jobs:
           python -B contracts/featurelaag1/offset/run.py --replay "$env:RUNNER_TEMP/offset.json"
           python -B contracts/featurelaag1/workplane/run.py "$env:RUNNER_TEMP/workplane.json" --ci-smoke --observer "$release/examples/opus-workplane.exe" @checkArgs
           python -B contracts/featurelaag1/workplane/run.py "$env:RUNNER_TEMP/workplane.json" --ci-smoke --replay @checkArgs
+          python -B contracts/featurelaag1/face-hole/run.py "$env:RUNNER_TEMP/face-hole.json" --ci-smoke --observer "$release/examples/opus-face-hole.exe" @checkArgs
+          python -B contracts/featurelaag1/face-hole/run.py "$env:RUNNER_TEMP/face-hole.json" --ci-smoke --replay @checkArgs
           python -B contracts/worker_acceptance.py "$env:RUNNER_TEMP/worker-acceptance" --target $release --worker $kernelWorker
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
@@ -131,6 +133,7 @@ jobs:
             ${{ runner.temp }}/draft.json
             ${{ runner.temp }}/offset.json
             ${{ runner.temp }}/workplane.json
+            ${{ runner.temp }}/face-hole.json
             ${{ runner.temp }}/worker-acceptance/
             ${{ runner.temp }}/geometry/
   asan:

@@ -31,6 +31,7 @@ const OPS: &[&str] = &[
     "Finish",
     "Plane",
     "Curvature",
+    "BoreInfo",
     "Witness",
     "Brep",
     "Validate",
@@ -120,6 +121,7 @@ impl Capabilities {
             Task::Finish(..) => "Finish",
             Task::Plane(..) => "Plane",
             Task::Curvature(..) => "Curvature",
+            Task::BoreInfo(..) => "BoreInfo",
             Task::Witness(..) => "Witness",
             Task::Brep => "Brep",
             Task::Validate(n) | Task::Measure(n) if *n > self.limits[2] => return false,
@@ -227,6 +229,7 @@ enum Task {
     Finish(f64, bool, Member),
     Plane(Member),
     Curvature(Member),
+    BoreInfo(usize),
     Witness(Vec<Member>),
     Brep,
     Validate(usize),
@@ -240,16 +243,30 @@ enum Task {
 }
 
 impl Task {
+    // Delta v1 encodes only parent history. A bore also returns generated
+    // pairs in tool order. Transport its full topology, including on replay.
+    fn bore_count(&self) -> Option<usize> {
+        match self {
+            Self::Registered(_, schema, args, _)
+                if schema.lineage == Some(crate::registry::Lineage::Bores) =>
+            {
+                args["centres"].as_array().map(Vec::len)
+            }
+            _ => None,
+        }
+    }
+
     fn derived_shape(&self) -> bool {
-        matches!(
-            self,
-            Self::Cut(..)
-                | Self::Registered(..)
-                | Self::Bisect(..)
-                | Self::Finish(..)
-                | Self::Plan1(_)
-                | Self::Restore
-        )
+        self.bore_count().is_none()
+            && matches!(
+                self,
+                Self::Cut(..)
+                    | Self::Registered(..)
+                    | Self::Bisect(..)
+                    | Self::Finish(..)
+                    | Self::Plan1(_)
+                    | Self::Restore
+            )
     }
     // A non-finite optional depth serializes as null, changing a blind hole into a through hole.
     fn finite(&self) -> bool {
@@ -263,6 +280,7 @@ impl Task {
             Self::Prism(p, h, f) => points(p) && h.is_finite() && f.iter().all(|v| v.is_finite()),
             Self::Cut(p, d, h, _) => points(p) && d.is_finite() && h.is_none_or(f64::is_finite),
             Self::Bisect(x) | Self::Finish(x, _, _) => x.is_finite(),
+            Self::BoreInfo(count) => (1..=256).contains(count),
             Self::Plane(_)
             | Self::Curvature(_)
             | Self::Witness(_)
@@ -287,6 +305,7 @@ enum Answer {
     Snapshot(bool),
     Plane([[f64; 3]; 2]),
     Curvature([f64; 4]),
+    BoreInfo(Vec<[f64; 10]>),
     Witness(Vec<[f64; 5]>),
     Shape(bool),
     Plan1(Vec<plan::Item>),
@@ -383,6 +402,19 @@ fn compatible(task: &Task, reply: &Answer, image: bool, topo: bool) -> bool {
         | (T::Validate(_) | T::Distinct, A::Value(_))
         | (T::Plan1(_), A::PlanError(..)) => empty,
         (T::Witness(members), A::Witness(records)) => empty && members.len() == records.len(),
+        (T::BoreInfo(count), A::BoreInfo(records)) => {
+            empty
+                && *count == records.len()
+                && records.iter().all(|row| {
+                    row.iter().all(|v| v.is_finite())
+                        && row[9] > 0.
+                        && (row[3..6].iter().map(|n| n * n).sum::<f64>() - 1.).abs() <= 1e-12
+                        && (0..3)
+                            .map(|i| (row[6 + i] - row[i]) * row[3 + i])
+                            .sum::<f64>()
+                            > 0.
+                })
+        }
         (T::Plan1(_), A::Plan1(_)) => !image && topo,
         (
             T::Sweep(..)
@@ -614,7 +646,12 @@ impl Lane {
                 Some(bytes) => (
                     Task::Restore,
                     bytes.clone(),
-                    node.parent.as_ref().map(|n| n.id),
+                    // Reproduce the original wire encoding, including full
+                    // topology on derived operations with new named ports.
+                    node.parent
+                        .as_ref()
+                        .filter(|_| node.topo.first() == Some(&delta::TAG))
+                        .map(|n| n.id),
                 ),
                 None => (
                     node.task.clone(),
@@ -808,6 +845,19 @@ impl Shape {
             Err(KernelError::WorkerProtocol)
         }
     }
+    pub fn bore_info(&self) -> Result<Vec<[f64; 10]>, KernelError> {
+        let count = self
+            .node
+            .task
+            .bore_count()
+            .ok_or(KernelError::InvalidDimensions)?;
+        if let Answer::BoreInfo(rows) = dispatch(Some(self), None, Task::BoreInfo(count))?.1.result
+        {
+            Ok(rows)
+        } else {
+            Err(KernelError::WorkerProtocol)
+        }
+    }
     pub fn witnesses(&self, ms: Vec<Member>) -> Result<Vec<[f64; 5]>, KernelError> {
         let n = ms.len();
         if let Answer::Witness(w) = dispatch(Some(self), None, Task::Witness(ms))?.1.result
@@ -987,6 +1037,7 @@ impl Engine {
             Task::Finish(s, c, m) => get()?.finish(s, c, m)?,
             Task::Plane(m) => return Ok(Answer::Plane(get()?.plane(m)?)),
             Task::Curvature(m) => return Ok(Answer::Curvature(get()?.curvature(m)?)),
+            Task::BoreInfo(n) => return Ok(Answer::BoreInfo(get()?.bore_info(n)?)),
             Task::Witness(ms) => {
                 return Ok(Answer::Witness(
                     ms.into_iter()
@@ -1152,6 +1203,45 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
     let restored = Body::thaw(&frozen).unwrap();
     assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     assert_eq!(restored.ports().unwrap(), ports);
+    let bore = crate::registry::available()
+        .unwrap()
+        .bind_bores(
+            "drill",
+            "opus.face-hole",
+            1,
+            [
+                ("diameter".into(), 2.),
+                ("depth".into(), 3.),
+                ("through".into(), 0.),
+            ]
+            .into(),
+            crate::registry::BoreSelection {
+                support: restored.pin(&crate::RefId::from("swept:a→b")).unwrap(),
+                centres: vec![("p".into(), [4., 0., 3.])],
+            },
+        )
+        .unwrap();
+    let drilled = Occt.apply(Some(&restored), &bore).unwrap();
+    let saved = drilled.freeze().unwrap();
+    let proof = (
+        Occt.serialize(&drilled).unwrap(),
+        drilled.ports().unwrap(),
+        drilled.bores().unwrap(),
+    );
+    for r in [
+        crate::RefId::bore_wall("drill", "p"),
+        crate::RefId::bore_floor("drill", "p"),
+    ] {
+        assert_eq!(r.resolve(&proof.1).status, crate::Status::Resolved);
+    }
+    KILL_ON_SEND.set(true);
+    assert!(matches!(drilled.bores(), Err(KernelError::WorkerExited(_))));
+    drop(drilled);
+    let replayed = Body::thaw(&saved).unwrap();
+    assert_eq!(replayed.bores().unwrap(), proof.2);
+    assert_eq!(Occt.serialize(&replayed).unwrap(), proof.0);
+    assert_eq!(replayed.ports().unwrap(), proof.1);
+    assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
     let grow = crate::registry::available()
         .unwrap()
         .bind_feature(
@@ -1398,6 +1488,31 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
     assert!(Occt.measure(&next).unwrap().valid);
     assert_ne!(Occt.serialize(&next).unwrap(), bytes);
 }
+#[cfg(test)]
+#[test]
+fn bore_observations_require_complete_valid_rows() {
+    let mut row = [0., 1., 2., 0., 0., -1., 0., 1., 0., 2.];
+    let accepts = |r| compatible(&Task::BoreInfo(1), &Answer::BoreInfo(vec![r]), false, false);
+    assert!(accepts(row));
+    assert!(!compatible(
+        &Task::BoreInfo(2),
+        &Answer::BoreInfo(vec![row]),
+        false,
+        false
+    ));
+    assert!(!compatible(
+        &Task::BoreInfo(1),
+        &Answer::BoreInfo(vec![row]),
+        true,
+        false
+    ));
+    for (index, bad) in [(0, f64::NAN), (5, 0.), (5, 1.), (8, 2.), (9, 0.)] {
+        let previous = std::mem::replace(&mut row[index], bad);
+        assert!(!accepts(row));
+        row[index] = previous;
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn rejects_broken_frames_and_empty_proofs() {

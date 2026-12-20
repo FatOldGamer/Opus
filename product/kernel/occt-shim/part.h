@@ -30,6 +30,12 @@ int opus_draft(const OpusShape *base, const size_t (*faces)[2], size_t count,
                const size_t neutral[2], const double pull[3], double degrees, OpusShape **out);
 /* Closed offset of a single solid. Round joins use arcs where faces separate. */
 int opus_offset(const OpusShape *base, double distance, int rounded, OpusShape **out);
+/* One selected face. Centres are points in the model frame. Through requires depth 0.
+   Topology ends[i+1] names the cutter's wall and its optional floor. */
+int opus_face_hole(const OpusShape *base, const size_t support[2], const double (*centres)[3],
+                   size_t count, double diameter, double depth, int through, OpusShape **out);
+/* One row per centre: entry XYZ, inward unit normal, end XYZ, removed volume. */
+int opus_bore_info(const OpusShape *body, size_t count, double (*out)[10]);
 /* [origin, local unit X, local unit Y] in world coordinates. */
 int opus_prism(const OpusPoint *p, size_t n, double height, const double frame[9], OpusShape **out);
 /* [point, outward normal] for one planar face. */

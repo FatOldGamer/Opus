@@ -145,6 +145,22 @@ pub struct DraftPreview {
     pub inward_per_mm: f64,
 }
 
+/// Observation of an actual cut in world coordinates (mm, unit, mm, mm³).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Bore {
+    pub entry: [f64; 3],
+    pub axis: [f64; 3],
+    pub end: [f64; 3],
+    pub removed: f64,
+}
+
+/// The UI can display positions by centre ID without guessing a face
+/// from an extremum or assigning identity by the order of the holes.
+pub struct BorePreview {
+    pub body: Body,
+    pub centres: Vec<(String, Bore)>,
+}
+
 /// Body-local highlights. A transition belongs to the old edge or vertex,
 /// but never replaces that entity in a saved reference.
 pub struct OffsetTransition {
@@ -267,6 +283,39 @@ impl Body {
     }
     pub fn pin(&self, id: &RefId) -> Result<RefId, KernelError> {
         self.1.pin(id).map_err(KernelError::Reference)
+    }
+    /// Each axis belongs to the centre that created its wall. The editor's
+    /// order can differ from the stored order after an equal-output cutoff.
+    pub fn bores(&self) -> Result<Vec<(String, Bore)>, KernelError> {
+        let _slot = budget::caller()?;
+        let data = self.0.bore_info()?;
+        let keys = self
+            .1
+            .bore_keys(&self.0.topology()?.walls)
+            .filter(|ids| ids.len() == data.len())
+            .ok_or(KernelError::WorkerProtocol)?;
+        Ok(keys
+            .into_iter()
+            .zip(data)
+            .map(|(key, [x, y, z, dx, dy, dz, u, v, w, removed])| {
+                (
+                    key,
+                    Bore {
+                        entry: [x, y, z],
+                        axis: [dx, dy, dz],
+                        end: [u, v, w],
+                        removed,
+                    },
+                )
+            })
+            .collect())
+    }
+
+    pub fn preview_bores(&self, call: &registry::Invocation) -> Result<BorePreview, KernelError> {
+        call.bores().ok_or(KernelError::InvalidDimensions)?;
+        let body = Occt.apply(Some(self), &Operation::Registered(call.clone()))?;
+        let centres = body.bores()?;
+        Ok(BorePreview { body, centres })
     }
     fn resolve_faces(
         &self,
@@ -409,6 +458,54 @@ impl Body {
         })
         .ok_or(KernelError::InvalidDimensions)?;
         Ok(Self(shape, table))
+    }
+    // The operation reports the tool descendants explicitly. Do not recover
+    // identity by radius, traversal order of the B-rep, or nearest centre.
+    fn bored(
+        &self,
+        shape: Shape,
+        origin: Derivation,
+        selection: &registry::BoreSelection,
+        through: bool,
+    ) -> Result<Self, KernelError> {
+        let mut result = self.follow(shape)?;
+        let t = result.0.topology()?;
+        let previous = self.0.topology()?;
+        let count = selection.centres.len();
+        if t.history.len() != previous.kinds.len()
+            || t.ends.len() != count + 1
+            || t.ends[0] != [None, None]
+            || t.walls.len() != count
+        {
+            return Err(KernelError::WorkerProtocol);
+        }
+        let mut used = std::collections::BTreeSet::new();
+        for (&kind, h) in previous.kinds.iter().zip(&t.history) {
+            if kind == 4 {
+                used.extend(h.retained.iter().chain(&h.modified).map(|m| m[0]));
+            }
+        }
+        for (i, (id, _)) in selection.centres.iter().enumerate() {
+            let [Some(wall), floor] = t.ends[i + 1] else {
+                return Err(KernelError::WorkerProtocol);
+            };
+            if t.walls[i] != [wall]
+                || through != floor.is_none()
+                || [Some(wall), floor]
+                    .into_iter()
+                    .flatten()
+                    .any(|[index, direction]| {
+                        direction > 1 || t.kinds.get(index) != Some(&4) || !used.insert(index)
+                    })
+            {
+                return Err(KernelError::WorkerProtocol);
+            }
+            result
+                .1
+                .add_bore(&origin, id, wall, floor)
+                .ok_or(KernelError::WorkerProtocol)?;
+        }
+        Ok(result)
     }
     // A one-to-one deformation must not silently merge or split two pinned members.
     fn deformed(&self, shape: Shape) -> Result<Self, KernelError> {
@@ -718,6 +815,13 @@ impl Kernel for Occt {
                 // A worker replay retains the same parent recipe and local indices.
                 let mut args = req.args().clone();
                 let mut openings = Vec::new();
+                if let Some(selected) = req.bores() {
+                    let face = body()?
+                        .1
+                        .face(&selected.support)
+                        .map_err(KernelError::Reference)?;
+                    args["support"] = serde_json::json!(face);
+                }
                 if policy == Some(registry::Lineage::Openings) {
                     if args["thickness"].as_f64().is_none_or(|t| t <= 0.) {
                         return Err(req.refused());
@@ -735,6 +839,7 @@ impl Kernel for Occt {
                     Shape::registered(parent.map(|b| &b.0), req, args).map_err(|error| {
                         if (!openings.is_empty()
                             || req.selection().is_some()
+                            || req.bores().is_some()
                             || policy == Some(registry::Lineage::Offset))
                             && matches!(
                                 error,
@@ -781,6 +886,12 @@ impl Kernel for Occt {
                         }
                         Ok(root)
                     }
+                    Some(registry::Lineage::Bores) => body()?.bored(
+                        shape,
+                        origin(),
+                        req.bores().ok_or(KernelError::WorkerProtocol)?,
+                        req.args()["through"].as_f64() == Some(1.),
+                    ),
                     Some(registry::Lineage::Draft) => body()?.deformed(shape),
                     Some(registry::Lineage::Offset) => {
                         body()?.offset_skin(shape, req.args()["round"].as_f64() == Some(1.))

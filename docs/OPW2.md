@@ -319,3 +319,20 @@ Een werkvlak is een blijvende plaatsing in het document. Het geometrische result
 ```
 
 Projecteer het opgegeven nulpunt op het vlak en verplaats de oorsprong langs de gekozen normaal. Projecteer de X-richting in het vlak, normaliseer en construeer de Y-as met de rechterhandregel. Omkeren van de normaal keert de Y-as en de positieve afstandsrichting om. De lokale schetsmaten blijven behouden. De plaatsing kan als `placed.support` in het bestaande onderdeelbestand worden opgeslagen. Bij heropening worden drager en afstand opnieuw bepaald. Zowel bij een verdwenen of vervangen bron als bij een gesplitste drager, een onjuiste eenheid of een onbepaalde X-richting stopt de afhankelijke opdracht.
+
+## Gat op een gekozen vlak
+
+De aanbieder `opus.occt` registreert `opus.face-hole` versie 1 met afstammingsregel `bores`. De opdracht omvat één massief ouderlichaam, een vastgelegde vlakverwijzing en 1 tot 256 middelpunten met unieke, blijvende ID's. Diameters, diepte en wereldcoördinaten zijn lengtes. De dimensieloze keuze `through` is 0 voor blind met positieve diepte of 1 voor doorlopend met diepte 0. De [documentroute](../product/features/src/lib.rs) bewaart de uitdrukkingen. Een voorbeeld gebruikt de voorwand van een extrusie.
+
+```json
+{"id":"bore","kind":"opus.face-hole","operation_version":1,
+ "support":{"name":"swept:A→B","expected":{"feature":"block","operation":"extrude",
+            "role":"swept","entities":["A","B"]}},
+ "values":[["diameter","4 mm"],["depth","5 mm"],["through",0]],
+ "centres":[{"id":"a","at":[12,0,9]},{"id":"b","at":[28,0,14]}]}
+```
+
+1. De documenteigenaar controleert de unieke herkomst en vervangt de selectie in het rekenbericht door één lokaal lidpaar. Alleen de numerieke coördinaten gaan mee in `centres`. De puntidentiteiten blijven bij het document. Een verdwenen, gesplitste of vervangen drager blokkeert de bewerking.
+2. De [werker](../product/kernel/occt-shim/face_hole.hxx) toetst per punt de begrenzing en normaal op de georiënteerde drager. De intrede en uittrede begrenzen één materiaalinterval. De proef omvat volledig omsloten, gescheiden boringen op gladde dragers. De gereedschappen snijden samen in een kopie. Dezelfde berekende snijlijnen dienen om de daadwerkelijk weggenomen stukken te meten. Een ontbrekende wand, een aangetaste blinde bodem, een ongeldige snede of één fout punt weigert de hele opdracht met `feature.face-hole.refused`. Referentiefouten, annulering en procesverlies blijven aparte uitkomsten.
+3. Het antwoord gebruikt de volledige topologie met ouderhistorie. Het eerste eindpaar is leeg. Per gereedschap volgt één paar van wand en optionele bodem, en één wandlijst met dezelfde wand. De [referentietabel](../product/references/src/table.rs) geeft elk lid de herkomst bewerking, middelpunt en rol. Gebruik `RefId::bore_wall` en `RefId::bore_floor` en leg de keuze vast met `pin`. Een doorlopend gat heeft geen bodem. Een identieke vorm kan na herordening uit de vorige revisie komen. Ook de asgegevens volgen daarom de oorspronkelijke leden van die vorm.
+4. `BoreInfo(n)` geeft voor de onmiddellijk geboorde vorm n rijen met intrede, binnenwaartse eenheidsvector, einde op de as en weggenomen mm³. `Body::preview_bores` geeft de vorm en benoemde assen vóór publicatie. Het interne herstelbeeld met deze rijen draagt versie `0x4f505303`. De overige herstelbeelden behouden hun indeling. In het onderdeelbestand staan uitsluitend de opdracht en de gekozen verwijzingen. Het [contract](../contracts/featurelaag1/face-hole/contract.md) toetst de resultaten tegen de twee onafhankelijke berekeningen.
