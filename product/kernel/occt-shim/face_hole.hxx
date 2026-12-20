@@ -102,8 +102,7 @@ TopoDS_Shape image(BRepAlgoAPI_BooleanOperation &op, const ShapeIndex &faces,
 // Every non-seam boundary of the cylindrical wall must join an intended
 // support or the complete bottom. This excludes broken rims, cross holes
 // and bores intersecting another existing cavity.
-bool boundaries(const TopoDS_Shape &wall, const TopoDS_Shape &entry,
-                const TopoDS_Shape &end) {
+bool boundaries(const TopoDS_Shape &wall, const TopoDS_Shape &entry, const TopoDS_Shape &end) {
     const BRepAdaptor_Surface cylinder(TopoDS::Face(wall));
     if (cylinder.GetType() != GeomAbs_Cylinder ||
         cylinder.LastUParameter() - cylinder.FirstUParameter() <
@@ -129,8 +128,8 @@ struct Pair {
 };
 
 bool history(OpusShape &dest, const OpusShape &base, BRepBuilderAPI_Copy &copy,
-             const TopoDS_Shape &support, const std::vector<Tool> &tools,
-             BRepAlgoAPI_Cut &op, bool through) {
+             const TopoDS_Shape &support, const std::vector<Tool> &tools, BRepAlgoAPI_Cut &op,
+             bool through) {
     ShapeIndex faces, named;
     TopExp::MapShapes(dest.shape, TopAbs_FACE, faces);
     const auto entry = image(op, faces, support);
