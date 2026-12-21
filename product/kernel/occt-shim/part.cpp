@@ -450,7 +450,7 @@ int opus_remove_strip_x(const OpusShape *base, double left, double right, OpusSh
             return 1;
         const double extra = std::max({1., y1 - y0, z1 - z0});
         BRepPrimAPI_MakeBox box(gp_Pnt(left, y0 - extra, z0 - extra),
-                               gp_Pnt(right, y1 + extra, z1 + extra));
+                                gp_Pnt(right, y1 + extra, z1 + extra));
         NCollection_List<TopoDS_Shape> args, tools;
         args.Append(replace_children(base->shape, children(base->shape)));
         tools.Append(box.Shape());
