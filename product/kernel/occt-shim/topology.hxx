@@ -182,6 +182,42 @@ int opus_topology(const OpusShape *body, OpusBytes *out) {
     });
 }
 
+int opus_edge_vertices(const OpusShape *body, const size_t (*edges)[2], size_t count,
+                       size_t (*out)[2]) {
+    if (!body || !edges || !count || !out ||
+        count > std::numeric_limits<size_t>::max() / sizeof(*edges))
+        return 1;
+    return guarded([&] {
+        // Rebuild the inverse map only for this batch, in the body's own TopExp order.
+        // IsSame distinguishes coincident vertices and includes each occurrence's location.
+        if (cancel.poll && cancel.poll(cancel.context))
+            return 2;
+        ShapeIndex index(body->members.size());
+        for (const auto &member : body->members)
+            index.Add(member);
+        if (index.Size() != body->members.size())
+            return 2;
+        for (size_t i = 0; i < count; ++i) {
+            if (cancel.poll && cancel.poll(cancel.context))
+                return 2;
+            const auto [id, orientation] = edges[i];
+            if (!id || id > index.Size() || orientation > TopAbs_REVERSED ||
+                index(id).ShapeType() != TopAbs_EDGE)
+                return 1;
+            const auto edge = index(id).Oriented(TopAbs_Orientation(orientation));
+            TopoDS_Vertex first, last;
+            TopExp::Vertices(TopoDS::Edge(edge), first, last, true);
+            if (first.IsNull() || last.IsNull())
+                return 2;
+            out[i][0] = index.FindIndex(first);
+            out[i][1] = index.FindIndex(last);
+            if (!out[i][0] || !out[i][1])
+                return 2;
+        }
+        return 0;
+    });
+}
+
 int opus_witness(const OpusShape *body, size_t index, size_t orientation, double out[5]) {
     if (!body || !index || index > body->members.size() || orientation > TopAbs_EXTERNAL || !out)
         return 1;

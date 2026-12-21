@@ -38,6 +38,14 @@ impl EdgeMembers {
 }
 
 impl Body {
+    /// Store the explicit choice at one named sketch corner. The profile
+    /// source must already be pinned. Only a proven unique incident fragment
+    /// can be used, including after a rebuild with new local member numbers.
+    pub fn pin_fragment_at(&self, edge: &RefId, point: &str) -> Result<RefId, KernelError> {
+        let selection = edge.at_endpoint(point).map_err(KernelError::Reference)?;
+        self.1.pin(&selection).map_err(KernelError::Reference)
+    }
+
     /// Capture one proven origin even if an earlier operation split the edge.
     /// The common solid is verified by the worker before applying the selection.
     pub fn pin_fragments(&self, id: &RefId) -> Result<RefId, KernelError> {

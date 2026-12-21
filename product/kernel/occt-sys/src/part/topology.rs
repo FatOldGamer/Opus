@@ -5,6 +5,12 @@ use std::mem::size_of;
 
 unsafe extern "C" {
     fn opus_topology(body: *const c_void, out: *mut Bytes) -> i32;
+    fn opus_edge_vertices(
+        body: *const c_void,
+        edges: *const Member,
+        count: usize,
+        out: *mut [usize; 2],
+    ) -> i32;
     fn opus_witness(body: *const c_void, index: usize, orientation: usize, out: *mut f64) -> i32;
 }
 
@@ -40,6 +46,28 @@ impl Shape {
         // SAFETY: the live body is borrowed and the output allocation has a Rust RAII guard.
         let owned = bytes(|out| unsafe { opus_topology(self.0.as_ptr(), out) })?;
         Ok(owned)
+    }
+    /// Ordered first and last vertex indices for each directed edge of this body.
+    /// A closed edge can have the same vertex at both ends.
+    pub fn edge_vertices(&self, edges: &[Member]) -> Result<Vec<[usize; 2]>, Error> {
+        if edges.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut out = vec![[0; 2]; edges.len()];
+        // SAFETY: the live body and both disjoint slices of edges.len() size_t
+        // pairs are borrowed for this synchronous call. The shim retains no pointers.
+        status(unsafe {
+            opus_edge_vertices(
+                self.0.as_ptr(),
+                edges.as_ptr(),
+                edges.len(),
+                out.as_mut_ptr(),
+            )
+        })?;
+        if out.iter().flatten().any(|&v| v == 0) {
+            return Err(Error::KernelFailure);
+        }
+        Ok(out)
     }
     /// OCCT shape type, length or area, and centre of mass of one edge or face.
     /// A vertex has zero measure and reports its own position.
@@ -169,6 +197,40 @@ mod tests {
             corrupted[i] = bad;
             assert!(decode(&wire(&corrupted[..9])).is_err());
         }
+    }
+
+    #[test]
+    fn coincident_edges_keep_their_own_vertices_through_transfer() {
+        let plate =
+            Shape::sweep(&[[0., 0.], [30., 0.], [30., 20.], [0., 20.]], 10., false).unwrap();
+        let edge = plate.topology().unwrap().ends[1][0].unwrap();
+        let source = plate.edge_vertices(&[edge]).unwrap()[0];
+        // The entire selected edge is on the mirror plane. The second solid
+        // has identical endpoint positions but no shared topological vertices.
+        let pair = plate.mirror([0.; 3], [0., 1., 0.], true).unwrap();
+        let t = pair.topology().unwrap();
+        let change = &t.history[edge[0]];
+        let [id, dir] = change.retained.unwrap();
+        let edges = [[id, dir], change.generated[0], [id, dir ^ 1]];
+        let before = pair.brep().unwrap();
+        let rows = pair.edge_vertices(&edges).unwrap();
+        assert_ne!(rows[0][0], rows[0][1]);
+        assert_eq!(rows[2], [rows[0][1], rows[0][0]]);
+        for vertex in source {
+            let change = &t.history[vertex];
+            assert!(rows[0].contains(&change.retained.unwrap()[0]));
+            assert!(rows[1].contains(&change.generated[0][0]));
+        }
+        assert!(rows[1].iter().all(|v| !rows[0].contains(v)));
+        for bad in [[0, 0], [usize::MAX, 0], [id, 2], [rows[0][0], 0]] {
+            assert_eq!(
+                pair.edge_vertices(&[edges[0], bad]),
+                Err(Error::InvalidArgument)
+            );
+        }
+        assert_eq!(pair.brep().unwrap(), before);
+        let copy = Shape::thaw(&pair.freeze().unwrap()).unwrap();
+        assert_eq!(copy.edge_vertices(&edges).unwrap(), rows);
     }
 
     #[test]

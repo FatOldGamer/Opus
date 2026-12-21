@@ -105,6 +105,9 @@ jobs:
           python -B contracts/featurelaag1/face-hole/run.py "$env:RUNNER_TEMP/face-hole.json" --ci-smoke --replay @checkArgs
           python -B contracts/featurelaag1/multi-edge/run.py "$env:RUNNER_TEMP/multi-edge.json" --ci-smoke --observer "$release/examples/opus-multi-edge.exe" @checkArgs
           python -B contracts/featurelaag1/multi-edge/run.py "$env:RUNNER_TEMP/multi-edge.json" --ci-smoke --replay @checkArgs
+          python -B contracts/featurelaag1/multi-body/oracle.py --selftest
+          python -B contracts/featurelaag1/multi-body/run.py "$env:RUNNER_TEMP/multi-body.json" --ci-smoke --observer "$release/examples/opus-multi-body.exe" @checkArgs
+          python -B contracts/featurelaag1/multi-body/run.py "$env:RUNNER_TEMP/multi-body.json" --ci-smoke --replay @checkArgs
           python -B contracts/worker_acceptance.py "$env:RUNNER_TEMP/worker-acceptance" --target $release --worker $kernelWorker
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
@@ -137,6 +140,7 @@ jobs:
             ${{ runner.temp }}/workplane.json
             ${{ runner.temp }}/face-hole.json
             ${{ runner.temp }}/multi-edge.json
+            ${{ runner.temp }}/multi-body.json
             ${{ runner.temp }}/worker-acceptance/
             ${{ runner.temp }}/geometry/
   asan:

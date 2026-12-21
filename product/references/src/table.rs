@@ -44,6 +44,110 @@ fn merge(names: &mut NamedPorts, name: &str, origin: Provenance, indices: &[Memb
 }
 
 impl Table {
+    /// Prove endpoint selections from actual shared vertices. Re-evaluate the
+    /// proof after every cut, including cuts on the neighbouring profile edge.
+    /// A consumed selection retains its deletion history for the transition.
+    pub fn identify_fragments<E>(
+        &mut self,
+        vertices: impl FnOnce(Vec<Member>) -> Result<Vec<[usize; 2]>, E>,
+    ) -> Result<(), E> {
+        // The parent stays ambiguous if one fragment has been consumed.
+        // Preserve the other endpoint only if the new incidence still proves it.
+        let mut previous = NamedPorts::new();
+        self.0.retain(|name, port| {
+            if name.starts_with("fragment:") && !port.indices.is_empty() {
+                previous.insert(name.clone(), port.clone());
+                return false;
+            }
+            true
+        });
+        let profile_edge = |key: &str| key.starts_with("top:") || key.starts_with("bottom:");
+        if !self
+            .0
+            .iter()
+            .any(|(key, p)| p.status == Status::Ambiguous && profile_edge(key))
+        {
+            return Ok(());
+        }
+        let mut edges = Vec::new();
+        for (key, p) in &self.0 {
+            if !profile_edge(key) || p.indices.is_empty() {
+                continue;
+            }
+            let [source] = p.provenance.as_slice() else {
+                continue;
+            };
+            if source.operation != Primitive::Extrude || source.entities.len() != 2 {
+                continue;
+            }
+            for &member in &p.indices {
+                edges.push((key, source, member));
+            }
+        }
+        let ends = vertices(edges.iter().map(|e| e.2).collect())?;
+        if ends.len() != edges.len() {
+            return Ok(());
+        }
+        let mut incident: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (i, pair) in ends.iter().enumerate() {
+            for &vertex in pair {
+                incident.entry(vertex).or_default().push(i);
+            }
+        }
+        let mut aliases = NamedPorts::new();
+        for (i, &(key, source, member)) in edges.iter().enumerate() {
+            if self.0[key].status != Status::Ambiguous {
+                continue;
+            }
+            let parent = RefId {
+                name: key.clone(),
+                expected: Some(source.clone()),
+            };
+            for vertex in ends[i] {
+                let adjacent = &incident[&vertex];
+                if vertex == 0 || adjacent.len() != 2 {
+                    continue;
+                }
+                let j = if adjacent[0] == i {
+                    adjacent[1]
+                } else {
+                    adjacent[0]
+                };
+                let (other, neighbour, _) = edges[j];
+                if key == other
+                    || source.feature != neighbour.feature
+                    || source.operation != neighbour.operation
+                    || source.role != neighbour.role
+                    || source.lineage != neighbour.lineage
+                {
+                    continue;
+                }
+                let point = if source.entities[1] == neighbour.entities[0] {
+                    &source.entities[1]
+                } else if source.entities[0] == neighbour.entities[1] {
+                    &source.entities[0]
+                } else {
+                    continue;
+                };
+                if let Ok(pin) = parent.at_endpoint(point)
+                    && !self.0.contains_key(pin.name())
+                    && previous
+                        .get(pin.name())
+                        .is_none_or(|p| p.indices.contains(&member))
+                {
+                    merge(&mut aliases, pin.name(), source.clone(), &[member]);
+                }
+            }
+        }
+        for (key, mut port) in aliases {
+            if let Some(old) = previous.remove(&key) {
+                port.history = old.history;
+            }
+            self.0.insert(key, port);
+        }
+        Ok(())
+    }
+
     pub fn from_sweep(s: Sweep<'_>) -> Option<Self> {
         let n = s.profile.len();
         if n < 3 || s.ends.len() != n + 1 || s.walls.len() != n {

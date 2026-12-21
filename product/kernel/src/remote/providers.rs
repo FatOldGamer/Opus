@@ -7,10 +7,12 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 type Handler = fn(Option<&Shape>, &Value, bool) -> Result<Shape, Error>;
+type BinaryHandler = fn(&Shape, &Shape, &Value) -> Result<Shape, Error>;
 
 pub(super) struct Providers {
     descriptors: Registry,
     handlers: BTreeMap<String, Handler>,
+    binary: BTreeMap<String, BinaryHandler>,
 }
 
 impl Providers {
@@ -26,12 +28,24 @@ impl Providers {
         Ok(Self {
             descriptors,
             handlers,
+            binary: BTreeMap::new(),
         })
     }
 
     pub(super) fn deployed() -> Result<Self, RegistryError> {
-        Self::new([
+        use crate::registry::{Lineage, Unit};
+        let mut table = Self::new([
+            (
+                Descriptor {
+                    name: "opus.select-solid".into(),
+                    version: 1,
+                    lineage: Some(Lineage::Piece),
+                    ports: BTreeMap::new(),
+                },
+                select_solid as Handler,
+            ),
             (Descriptor::through_hole(), through_hole as Handler),
+            (strip_descriptor(), remove_strip as Handler),
             (mirror_descriptor(), mirror as Handler),
             (linear_descriptor(), linear as Handler),
             (circular_descriptor(), circular as Handler),
@@ -49,7 +63,30 @@ impl Providers {
                 edge_descriptor("opus.chamfer", &["distance", "second"]),
                 finish_edges as Handler,
             ),
-        ])
+        ])?;
+        let schema = Descriptor {
+            name: "opus.combine".into(),
+            version: 1,
+            lineage: Some(Lineage::Binary),
+            ports: [("mode".into(), Unit::Scalar)].into(),
+        };
+        table.descriptors.register(OWNER, schema.clone())?;
+        table.binary.insert(schema.name, combine);
+        Ok(table)
+    }
+
+    pub(super) fn run_binary(
+        &self,
+        owner: &str,
+        schema: &Descriptor,
+        args: &Value,
+        body: &Shape,
+        tool: &Shape,
+    ) -> Result<Shape, Error> {
+        self.check(owner, schema, args)?;
+        self.binary
+            .get(&schema.name)
+            .ok_or(Error::InvalidArgument)?(body, tool, args)
     }
 
     pub(super) fn schemas(&self) -> Vec<Descriptor> {
@@ -62,6 +99,13 @@ impl Providers {
         schema: &Descriptor,
         args: &Value,
     ) -> Result<Handler, Error> {
+        self.check(owner, schema, args)?;
+        self.handlers
+            .get(&schema.name)
+            .copied()
+            .ok_or(Error::InvalidArgument)
+    }
+    fn check(&self, owner: &str, schema: &Descriptor, args: &Value) -> Result<(), Error> {
         let declared = self
             .descriptors
             .descriptor(&schema.name, schema.version)
@@ -69,11 +113,39 @@ impl Providers {
         if owner != OWNER || schema != declared || !declared.accepts(args) {
             return Err(Error::InvalidArgument);
         }
-        self.handlers
-            .get(&schema.name)
-            .copied()
-            .ok_or(Error::InvalidArgument)
+        Ok(())
     }
+}
+
+fn combine(body: &Shape, tool: &Shape, args: &Value) -> Result<Shape, Error> {
+    body.combine(
+        tool,
+        args["mode"].as_f64().ok_or(Error::InvalidArgument)? as usize,
+    )
+}
+fn select_solid(body: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let face = serde_json::from_value(args["face"].clone()).map_err(|_| Error::InvalidArgument)?;
+    body.ok_or(Error::InvalidArgument)?.select_solid(face)
+}
+
+fn strip_descriptor() -> Descriptor {
+    use crate::registry::Unit;
+    Descriptor {
+        name: "opus.remove-strip-x".into(),
+        version: 1,
+        ports: [
+            ("left".into(), Unit::Length),
+            ("right".into(), Unit::Length),
+        ]
+        .into(),
+        lineage: None,
+    }
+}
+
+fn remove_strip(body: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let bound = |key: &str| args[key].as_f64().ok_or(Error::InvalidArgument);
+    body.ok_or(Error::InvalidArgument)?
+        .remove_strip_x(bound("left")?, bound("right")?)
 }
 
 fn edge_descriptor(name: &str, sizes: &[&str]) -> Descriptor {

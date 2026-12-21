@@ -71,9 +71,21 @@ int opus_thaw(const uint8_t *data, size_t size, OpusShape **out);
 /* Native words, one-based global TopExp indices. Zero denotes no image.
    The buffer belongs to the caller and must be released with opus_bytes_free. */
 int opus_topology(const OpusShape *body, OpusBytes *out);
+/* One pair of one-based vertex indices per directed edge (index, forward/reversed).
+   Both arrays contain count rows. Read out only on success. */
+int opus_edge_vertices(const OpusShape *body, const size_t (*edges)[2], size_t count,
+                       size_t (*out)[2]);
 /* [TopAbs type, mass, center X, Y, Z] for one vertex (mass 0), edge or face. */
 int opus_witness(const OpusShape *body, size_t index, size_t orientation, double out[5]);
 int opus_bisect(const OpusShape *body, double x, OpusShape **out);
+/* Remove the material between two world-X planes, retaining both solids. */
+int opus_remove_strip_x(const OpusShape *body, double left, double right, OpusShape **out);
+/* mode: 0 union, 1 target minus tool, 2 intersection. History indexes the target. */
+int opus_combine(const OpusShape *target, const OpusShape *tool, size_t mode, OpusShape **out);
+/* Extract the unique solid containing the indicated face of the result. */
+int opus_select_solid(const OpusShape *body, size_t index, size_t orientation, OpusShape **out);
+/* [minimum XYZ, maximum XYZ, centre of mass XYZ] at unit volume density. */
+int opus_mass_bounds(const OpusShape *body, double out[9]);
 /* Plane through point, normal of arbitrary nonzero length. Keep adds the original
    as a separate child of the result, without fusing the two shapes. */
 int opus_mirror(const OpusShape *body, const double point[3], const double normal[3], int keep,

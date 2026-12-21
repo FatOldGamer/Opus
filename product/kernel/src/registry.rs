@@ -67,6 +67,10 @@ pub enum Lineage {
     Bores,
     /// One transition and two contact edges for every selected edge fragment.
     Edges,
+    /// Two resident shapes, with history mapped relative to the first.
+    Binary,
+    /// Extract one component via an owner-resolved face.
+    Piece,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -362,6 +366,15 @@ impl Descriptor {
                 Some(Lineage::Sections) if sections_values(&args["sections"]) => 1,
                 Some(Lineage::Openings) if members(&args["openings"]) => 1,
                 Some(Lineage::Draft) if members(&args["faces"]) && member(&args["neutral"]) => 2,
+                Some(Lineage::Binary) if !matches!(args["mode"].as_f64(), Some(0. | 1. | 2.)) => {
+                    return false;
+                }
+                Some(Lineage::Piece) => {
+                    if !member(&args["face"]) {
+                        return false;
+                    }
+                    1
+                }
                 Some(Lineage::Edges) => {
                     if EdgeMembers::from_args(args).is_none() {
                         return false;
@@ -671,6 +684,10 @@ impl Registry {
             || descriptor.version == 0
             || !descriptor.name.contains('.')
             || !descriptor.name.split('.').all(ident)
+            || (descriptor.lineage == Some(Lineage::Binary)
+                && (descriptor.ports.len() != 1
+                    || descriptor.ports.get("mode") != Some(&Unit::Scalar)))
+            || (descriptor.lineage == Some(Lineage::Piece) && !descriptor.ports.is_empty())
             || (descriptor.lineage == Some(Lineage::Pattern)
                 && descriptor.ports.get("count") != Some(&Unit::Scalar))
             || (descriptor.lineage == Some(Lineage::Profile)
@@ -894,6 +911,11 @@ impl Registry {
         if route.descriptor.lineage == Some(Lineage::Offset) && !matches!(values["round"], 0. | 1.)
         {
             return Err(RegistryError::InvalidNumber("round".into()));
+        }
+        if route.descriptor.lineage == Some(Lineage::Binary)
+            && !matches!(values["mode"], 0. | 1. | 2.)
+        {
+            return Err(RegistryError::InvalidNumber("mode".into()));
         }
         let mut args = Value::Object(
             values

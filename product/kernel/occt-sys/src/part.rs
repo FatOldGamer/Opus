@@ -114,6 +114,25 @@ unsafe extern "C" {
     fn opus_distinct(a: *const c_void, b: *const c_void) -> i32;
     fn opus_localized_cut(body: *const c_void) -> i32;
     fn opus_bisect(body: *const c_void, x: f64, out: *mut *mut c_void) -> i32;
+    fn opus_remove_strip_x(
+        body: *const c_void,
+        left: f64,
+        right: f64,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_combine(
+        target: *const c_void,
+        tool: *const c_void,
+        mode: usize,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_select_solid(
+        body: *const c_void,
+        index: usize,
+        orientation: usize,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn opus_mass_bounds(body: *const c_void, out: *mut f64) -> i32;
     fn opus_mirror(
         body: *const c_void,
         point: *const f64,
@@ -278,6 +297,34 @@ impl Shape {
     pub fn bisect(&self, x: f64) -> Result<Self, Error> {
         // SAFETY: synchronous native call returning an independently owned shape.
         shape(|out| unsafe { opus_bisect(self.0.as_ptr(), x, out) })
+    }
+    pub fn remove_strip_x(&self, left: f64, right: f64) -> Result<Self, Error> {
+        // SAFETY: the live body is borrowed for this call and the result
+        // is independently owned. Only finite ordered bounds are accepted.
+        shape(|out| unsafe { opus_remove_strip_x(self.0.as_ptr(), left, right, out) })
+    }
+    /// Union (0), difference (1) or intersection (2), with target-side history.
+    pub fn combine(&self, tool: &Self, mode: usize) -> Result<Self, Error> {
+        // SAFETY: both immutable inputs stay alive for this synchronous call.
+        // The shim copies both, validates the mode and returns a fresh allocation.
+        shape(|out| unsafe { opus_combine(self.0.as_ptr(), tool.0.as_ptr(), mode, out) })
+    }
+    /// Keep only the solid uniquely incident on the indicated local face.
+    pub fn select_solid(&self, [index, orientation]: Member) -> Result<Self, Error> {
+        // SAFETY: the live body is borrowed until the call returns. The shim
+        // checks the face index and returns a separately owned solid.
+        shape(|out| unsafe { opus_select_solid(self.0.as_ptr(), index, orientation, out) })
+    }
+    /// Axis-aligned minimum, maximum and uniform-density centre of mass.
+    pub fn mass_bounds(&self) -> Result<[f64; 9], Error> {
+        let mut out = [0.; 9];
+        // SAFETY: the live body is borrowed throughout the call. The native
+        // function writes exactly nine doubles on success and keeps no pointer.
+        status(unsafe { opus_mass_bounds(self.0.as_ptr(), out.as_mut_ptr()) })?;
+        if !out.iter().all(|v| v.is_finite()) || (0..3).any(|i| out[i] > out[i + 3]) {
+            return Err(Error::KernelFailure);
+        }
+        Ok(out)
     }
     pub fn mirror(&self, point: [f64; 3], normal: [f64; 3], keep: bool) -> Result<Self, Error> {
         // SAFETY: the source and both three-double arrays stay alive for the call.
@@ -669,6 +716,83 @@ impl Shape {
             solids: m.solids,
             holes,
         })
+    }
+}
+
+#[cfg(test)]
+mod combine_tests {
+    use super::*;
+
+    fn block(a: f64, b: f64) -> Shape {
+        Shape::sweep(&[[a, 0.], [b, 0.], [b, 10.], [a, 10.]], 10., false).unwrap()
+    }
+
+    fn check(s: &Shape, n: usize, volume: f64, left: f64, right: f64) {
+        let m = s.measure().unwrap();
+        assert!(m.valid && (m.volume - volume).abs() < 1e-7);
+        assert_eq!(m.solids, n);
+        let extents = [left, 0., 0., right, 10., 10., (left + right) / 2., 5., 5.];
+        for (x, y) in s.mass_bounds().unwrap().into_iter().zip(extents) {
+            assert!((x - y).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn booleans_preserve_both_operands_and_reject_empty_material() {
+        let a = block(0., 10.);
+        let b = block(5., 15.);
+        let before = (a.brep().unwrap(), b.brep().unwrap());
+        for (mode, left, right) in [(0, 0., 15.), (1, 0., 5.), (2, 5., 10.)] {
+            let result = a.combine(&b, mode).unwrap();
+            check(&result, 1, (right - left) * 100., left, right);
+            assert_eq!(
+                result.topology().unwrap().history.len(),
+                a.topology().unwrap().kinds.len()
+            );
+        }
+        assert!(matches!(a.combine(&b, 3), Err(Error::InvalidArgument)));
+        assert!(matches!(a.combine(&a, 0), Err(Error::InvalidArgument)));
+        assert!(a.combine(&block(10., 15.), 2).is_err());
+        assert!(a.combine(&block(-5., 15.), 1).is_err());
+        with_cancel(&AtomicBool::new(true), || {
+            assert!(a.combine(&b, 1).is_err())
+        });
+        assert_eq!((a.brep().unwrap(), b.brep().unwrap()), before);
+    }
+
+    #[test]
+    fn split_selection_keeps_only_the_incident_solid_and_its_members() {
+        let a = block(0., 10.);
+        let t = a.topology().unwrap();
+        let pair = a.combine(&block(4., 6.), 1).unwrap();
+        check(&pair, 2, 800., 0., 10.);
+        let split = pair.topology().unwrap();
+        let side = |i: usize| {
+            let history = &split.history[t.walls[i][0][0]];
+            history
+                .retained
+                .or_else(|| history.modified.first().copied())
+                .unwrap()
+        };
+        let (left, right) = (side(3), side(1));
+        for (keep, lose, x) in [(left, right, 0.), (right, left, 6.)] {
+            let part = pair.select_solid(keep).unwrap();
+            check(&part, 1, 400., x, x + 4.);
+            let selected = part.topology().unwrap();
+            assert_eq!(selected.history.len(), split.kinds.len());
+            assert!(selected.history[lose[0]].deleted);
+            assert!(selected.history[lose[0]].retained.is_none());
+            let m = selected.history[keep[0]].retained.unwrap();
+            assert_eq!(part.witness(m).unwrap(), pair.witness(keep).unwrap());
+        }
+        for bad in [[0, 0], [1, 0], [left[0], 2], [usize::MAX, 0]] {
+            assert!(matches!(
+                pair.select_solid(bad),
+                Err(Error::InvalidArgument)
+            ));
+        }
+        check(&pair.combine(&block(1., 9.), 2).unwrap(), 2, 600., 1., 9.);
+        check(&block(1., 9.).combine(&pair, 2).unwrap(), 2, 600., 1., 9.);
     }
 }
 

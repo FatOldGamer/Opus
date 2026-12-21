@@ -313,6 +313,7 @@ fn decode(
             id: item.id,
             task: step.op,
             parent: prior.map(|s| s.node.clone()),
+            tool: None,
             local: item.local,
             topo: bytes.into(),
             checkpoint: OnceLock::new(),

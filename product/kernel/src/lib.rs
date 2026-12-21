@@ -236,6 +236,39 @@ pub fn with_cancel<T>(flag: &std::sync::atomic::AtomicBool, run: impl FnOnce() -
     opus_occt_sys::part::with_cancel(flag, run)
 }
 impl Body {
+    /// [min xyz, max xyz, centre of mass xyz], in millimetres.
+    pub fn mass_bounds(&self) -> Result<[f64; 9], KernelError> {
+        let _slot = budget::caller()?;
+        self.0.mass_bounds()
+    }
+    /// The caller owns both logical body IDs. Only the target contributes
+    /// persistent ports here. A tool is never rebound to a target face.
+    pub fn apply_binary(&self, tool: &Body, op: &Operation) -> Result<Self, KernelError> {
+        let Operation::Registered(call) = op else {
+            return Err(KernelError::InvalidDimensions);
+        };
+        if call.descriptor().lineage != Some(registry::Lineage::Binary) {
+            return Err(KernelError::InvalidDimensions);
+        }
+        let _slot = budget::caller()?;
+        self.follow(self.0.binary(&tool.0, call)?)
+    }
+    /// A persistent face of the original target identifies one result solid.
+    pub fn select_solid(&self, face: &RefId, op: &Operation) -> Result<Self, KernelError> {
+        let Operation::Registered(call) = op else {
+            return Err(KernelError::InvalidDimensions);
+        };
+        if call.descriptor().lineage != Some(registry::Lineage::Piece) {
+            return Err(KernelError::InvalidDimensions);
+        }
+        let selected = self.1.face(face).map_err(KernelError::Reference)?;
+        let _slot = budget::caller()?;
+        self.follow(Shape::registered(
+            Some(&self.0),
+            call,
+            serde_json::json!({"face":selected}),
+        )?)
+    }
     /// Mass and topology on this owner lane, without running a validity check.
     pub fn properties(&self) -> Result<Properties, KernelError> {
         let _slot = budget::caller()?;
@@ -577,7 +610,7 @@ impl Body {
     }
     fn follow(&self, shape: Shape) -> Result<Self, KernelError> {
         let raw = shape.topology()?;
-        let table = self
+        let mut table = self
             .1
             .advance(
                 |i| {
@@ -592,6 +625,9 @@ impl Body {
                 |i, edge| raw.kinds.get(i) == Some(if edge { &6 } else { &4 }),
             )
             .ok_or(KernelError::OperationFailed)?;
+        if shape.supports_edge_vertices() {
+            table.identify_fragments(|edges| shape.edge_vertices(edges))?;
+        }
         Ok(Self(shape, table))
     }
 }
@@ -813,7 +849,12 @@ impl Kernel for Occt {
             ),
             Operation::Registered(req) => {
                 let policy = req.descriptor().lineage;
-                if parent.is_none() != req.descriptor().is_root() {
+                if parent.is_none() != req.descriptor().is_root()
+                    || matches!(
+                        policy,
+                        Some(registry::Lineage::Binary | registry::Lineage::Piece)
+                    )
+                {
                     return Err(KernelError::InvalidDimensions);
                 }
                 // Resolve pinned face IDs on this exact revision, before dispatch.
@@ -913,6 +954,9 @@ impl Kernel for Occt {
                     Some(registry::Lineage::Draft) => body()?.deformed(shape),
                     Some(registry::Lineage::Offset) => {
                         body()?.offset_skin(shape, req.args()["round"].as_f64() == Some(1.))
+                    }
+                    Some(registry::Lineage::Binary | registry::Lineage::Piece) => {
+                        Err(KernelError::InvalidDimensions)
                     }
                     None => body()?.follow(shape),
                     Some(

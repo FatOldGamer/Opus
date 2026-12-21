@@ -1,6 +1,8 @@
 #include "part.h"
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <gp_Pln.hxx>
@@ -24,6 +26,7 @@
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepTools.hxx>
@@ -421,6 +424,230 @@ OpusCancel opus_set_cancel(OpusCancel next) {
     const auto previous = cancel;
     cancel = next;
     return previous;
+}
+
+int opus_remove_strip_x(const OpusShape *base, double left, double right, OpusShape **out) {
+    if (!out)
+        return 1;
+    *out = nullptr;
+    if (!base || !std::isfinite(left) || !std::isfinite(right) ||
+        !(right - left > Precision::Confusion()))
+        return 1;
+    return guarded([&] {
+        ShapeIndex solids;
+        TopExp::MapShapes(base->shape, TopAbs_SOLID, solids);
+        if (solids.Size() != 1)
+            return 1;
+        // A face-based drill need not retain the original stock frame.
+        // Bound the *current* body and overrun the two transverse directions.
+        Bnd_Box bounds;
+        BRepBndLib::Add(base->shape, bounds, false);
+        if (bounds.IsVoid() || bounds.IsOpen())
+            return 1;
+        double x0, y0, z0, x1, y1, z1;
+        bounds.Get(x0, y0, z0, x1, y1, z1);
+        if (left <= x0 || right >= x1)
+            return 1;
+        const double extra = std::max({1., y1 - y0, z1 - z0});
+        BRepPrimAPI_MakeBox box(gp_Pnt(left, y0 - extra, z0 - extra),
+                               gp_Pnt(right, y1 + extra, z1 + extra));
+        NCollection_List<TopoDS_Shape> args, tools;
+        args.Append(replace_children(base->shape, children(base->shape)));
+        tools.Append(box.Shape());
+        BRepAlgoAPI_Cut cut;
+        cut.SetArguments(args);
+        cut.SetTools(tools);
+        cut.SetNonDestructive(true);
+        cut.SetRunParallel(false);
+        occ::handle<Progress> progress = new Progress();
+        cut.Build(progress->Start());
+        if (!cut.IsDone() || cut.HasErrors() || cut.Shape().IsNull())
+            return 2;
+        solids.Clear();
+        TopExp::MapShapes(cut.Shape(), TopAbs_SOLID, solids);
+        if (solids.Size() != 2)
+            return 2;
+        // Two disconnected remnants on just one side do not count as a split.
+        bool low = false, high = false;
+        for (int i = 1; i <= 2; ++i) {
+            GProp_GProps properties;
+            BRepGProp::VolumeProperties(solids(i), properties);
+            if (!(properties.Mass() > 0.))
+                return 2;
+            low |= properties.CentreOfMass().X() < left;
+            high |= properties.CentreOfMass().X() > right;
+        }
+        if (!low || !high)
+            return 2;
+        auto body = std::make_unique<OpusShape>();
+        body->shape = cut.Shape();
+        body->stock_height = base->stock_height;
+        history_data(*body, *base, cut);
+        *out = body.release();
+        return 0;
+    });
+}
+
+namespace {
+// A count of solids alone can hide a loose face or wire alongside a solid.
+// Check every branch of the container before accepting its material.
+bool solid_tree(const TopoDS_Shape &s) {
+    if (s.IsNull() || !s.NbChildren())
+        return false;
+    if (s.ShapeType() == TopAbs_SOLID)
+        return true;
+    if (s.ShapeType() != TopAbs_COMPOUND && s.ShapeType() != TopAbs_COMPSOLID)
+        return false;
+    for (TopoDS_Iterator child(s); child.More(); child.Next())
+        if (!solid_tree(child.Value()))
+            return false;
+    return true;
+}
+
+bool valid_material(const TopoDS_Shape &s) {
+    if (!solid_tree(s) || !BRepCheck_Analyzer(s).IsValid())
+        return false;
+    for (TopExp_Explorer shell(s, TopAbs_SHELL); shell.More(); shell.Next())
+        if (!BRep_Tool::IsClosed(shell.Current()))
+            return false;
+    for (TopExp_Explorer solid(s, TopAbs_SOLID); solid.More(); solid.Next()) {
+        if (cancel.poll && cancel.poll(cancel.context))
+            return false;
+        GProp_GProps properties;
+        BRepGProp::VolumeProperties(solid.Current(), properties);
+        if (!std::isfinite(properties.Mass()) || properties.Mass() <= 0)
+            return false;
+    }
+    return true;
+}
+
+template <class Op>
+int combine_material(const OpusShape &target, const OpusShape &tool, OpusShape **out) {
+    // Both inputs can still be live in the document. Isolate even root flags
+    // and tolerance updates, then map the target through its own copy.
+    BRepBuilderAPI_Copy left(target.shape), right(tool.shape);
+    if (!left.IsDone() || !right.IsDone())
+        return 2;
+    NCollection_List<TopoDS_Shape> args, tools;
+    args.Append(left.Shape());
+    tools.Append(right.Shape());
+    Op op;
+    op.SetArguments(args);
+    op.SetTools(tools);
+    op.SetNonDestructive(true);
+    op.SetRunParallel(false);
+    occ::handle<Progress> progress = new Progress();
+    op.Build(progress->Start());
+    if (!op.IsDone() || op.HasErrors() || !valid_material(op.Shape()))
+        return 2;
+    auto body = std::make_unique<OpusShape>();
+    body->shape = op.Shape();
+    // Neither the clipped stock bounds nor local-cut support can be inferred
+    // from one input after a general boolean.
+    history_data(*body, target, op, &left);
+    if (cancel.poll && cancel.poll(cancel.context))
+        return 2;
+    *out = body.release();
+    return 0;
+}
+} // namespace
+
+int opus_combine(const OpusShape *target, const OpusShape *tool, size_t mode, OpusShape **out) {
+    if (!out)
+        return 1;
+    *out = nullptr;
+    if (!target || !tool || target == tool || mode > 2)
+        return 1;
+    return guarded([&] {
+        if (cancel.poll && cancel.poll(cancel.context))
+            return 2;
+        if (!solid_tree(target->shape) || !solid_tree(tool->shape))
+            return 1;
+        switch (mode) {
+        case 0:
+            return combine_material<BRepAlgoAPI_Fuse>(*target, *tool, out);
+        case 1:
+            return combine_material<BRepAlgoAPI_Cut>(*target, *tool, out);
+        default:
+            return combine_material<BRepAlgoAPI_Common>(*target, *tool, out);
+        }
+    });
+}
+
+int opus_select_solid(const OpusShape *base, size_t index, size_t orientation, OpusShape **out) {
+    if (!out)
+        return 1;
+    *out = nullptr;
+    if (!base || !index || index > base->members.size() || orientation > TopAbs_REVERSED)
+        return 1;
+    return guarded([&] {
+        const auto &face = base->members[index - 1];
+        if (face.ShapeType() != TopAbs_FACE)
+            return 1;
+        TopoDS_Shape selected;
+        for (TopExp_Explorer solid(base->shape, TopAbs_SOLID); solid.More(); solid.Next()) {
+            if (cancel.poll && cancel.poll(cancel.context))
+                return 2;
+            for (TopExp_Explorer it(solid.Current(), TopAbs_FACE); it.More(); it.Next()) {
+                if (!face.IsSame(it.Current()))
+                    continue;
+                if (!selected.IsNull())
+                    return 1; // A shared face does not identify a unique side.
+                selected = solid.Current();
+                break;
+            }
+        }
+        if (selected.IsNull())
+            return 1;
+        ShapeIndex retained;
+        TopExp::MapShapes(selected, retained);
+        BRepBuilderAPI_Copy copy(selected);
+        if (!copy.IsDone() || !valid_material(copy.Shape()))
+            return 2;
+        auto body = std::make_unique<OpusShape>();
+        body->shape = copy.Shape();
+        write_topology(*body, base->members.size(), [&](auto &output) {
+            output.words.push_back(0);
+            output.words.push_back(base->members.size());
+            for (const auto &prior : base->members) {
+                Member image{};
+                if (retained.Contains(prior)) {
+                    image = output.id(copy.ModifiedShape(prior));
+                    if (!image[0])
+                        throw std::logic_error("incomplete solid selection history");
+                    image[1] = size_t(body->members.at(image[0] - 1).Orientation());
+                }
+                output.words.push_back(!image[0]);
+                output.append(image);
+                output.words.push_back(0);
+                output.words.push_back(0);
+            }
+        });
+        if (cancel.poll && cancel.poll(cancel.context))
+            return 2;
+        *out = body.release();
+        return 0;
+    });
+}
+
+int opus_mass_bounds(const OpusShape *body, double out[9]) {
+    if (!body || !out)
+        return 1;
+    return guarded([&] {
+        if (cancel.poll && cancel.poll(cancel.context))
+            return 2;
+        Bnd_Box box;
+        BRepBndLib::AddOptimal(body->shape, box, false, false);
+        if (box.IsVoid() || box.IsOpen())
+            return 2;
+        GProp_GProps properties;
+        BRepGProp::VolumeProperties(body->shape, properties);
+        if (!std::isfinite(properties.Mass()) || properties.Mass() <= 0)
+            return 2;
+        box.Get(out[0], out[1], out[2], out[3], out[4], out[5]);
+        properties.CentreOfMass().Coord(out[6], out[7], out[8]);
+        return 0;
+    });
 }
 
 int opus_bisect(const OpusShape *base, double x, OpusShape **out) {

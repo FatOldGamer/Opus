@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Resolve parametric feature ports and evaluate their ordered body dependencies.
 use opus_core::{Dimension, Expression, evaluate, resolve};
+pub mod bodies;
 mod lane;
 pub mod parallel;
 pub mod placement;

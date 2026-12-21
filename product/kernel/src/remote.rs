@@ -33,6 +33,8 @@ const OPS: &[&str] = &[
     "Curvature",
     "BoreInfo",
     "Witness",
+    "EdgeVertices",
+    "MassBounds",
     "Brep",
     "Validate",
     "Measure",
@@ -71,7 +73,7 @@ impl Capabilities {
             limits: [META, IMAGE, part::max_validation_threads()],
             restrictions: [
                 "ordered-ccw-profile",
-                "one-parent",
+                "one-target-optional-tool",
                 "holes-xy-stock",
                 "witness-face-edge",
             ]
@@ -95,7 +97,11 @@ impl Capabilities {
             || self.restrictions.iter().any(|s| {
                 !matches!(
                     s.as_str(),
-                    "ordered-ccw-profile" | "one-parent" | "holes-xy-stock" | "witness-face-edge"
+                    "ordered-ccw-profile"
+                        | "one-parent"
+                        | "one-target-optional-tool"
+                        | "holes-xy-stock"
+                        | "witness-face-edge"
                 )
             })
         {
@@ -123,6 +129,8 @@ impl Capabilities {
             Task::Curvature(..) => "Curvature",
             Task::BoreInfo(..) => "BoreInfo",
             Task::Witness(..) => "Witness",
+            Task::EdgeVertices(..) => "EdgeVertices",
+            Task::MassBounds => "MassBounds",
             Task::Brep => "Brep",
             Task::Validate(n) | Task::Measure(n) if *n > self.limits[2] => return false,
             Task::Validate(..) => "Validate",
@@ -142,6 +150,8 @@ impl Capabilities {
         self.operations.get(name) == Some(&1)
     }
 }
+
+static DEPLOYED: OnceLock<Capabilities> = OnceLock::new();
 
 fn describe(child: &mut Process<Input, Output>) -> Result<Capabilities, KernelError> {
     let hello = Input {
@@ -163,7 +173,6 @@ fn describe(child: &mut Process<Input, Output>) -> Result<Capabilities, KernelEr
             info.extensions()?;
             // An executable profile is fixed for the owner's lifetime.
             // Never mix recipes from incompatible providers in a pool.
-            static DEPLOYED: OnceLock<Capabilities> = OnceLock::new();
             if DEPLOYED.get_or_init(|| (*info).clone()) != info.as_ref() {
                 return Err(KernelError::WorkerProtocol);
             }
@@ -184,6 +193,7 @@ struct Recipe {
     id: u64,
     task: Task,
     parent: Option<Arc<Recipe>>,
+    tool: Option<Arc<Recipe>>,
     local: bool,
     topo: Vec<u8>,
     checkpoint: OnceLock<Option<Arc<[u8]>>>,
@@ -191,9 +201,18 @@ struct Recipe {
 impl Drop for Recipe {
     fn drop(&mut self) {
         // Histories can be much longer than a thread's call stack.
+        let mut pending = Vec::new();
         let mut next = self.parent.take();
-        while let Some(mut item) = next.and_then(Arc::into_inner) {
-            next = item.parent.take();
+        if let Some(tool) = self.tool.take() {
+            pending.push(tool);
+        }
+        while let Some(node) = next.take().or_else(|| pending.pop()) {
+            if let Some(mut item) = Arc::into_inner(node) {
+                next = item.parent.take();
+                if let Some(tool) = item.tool.take() {
+                    pending.push(tool);
+                }
+            }
         }
     }
 }
@@ -231,6 +250,8 @@ enum Task {
     Curvature(Member),
     BoreInfo(usize),
     Witness(Vec<Member>),
+    EdgeVertices(Vec<Member>),
+    MassBounds,
     Brep,
     Validate(usize),
     Measure(usize),
@@ -243,6 +264,10 @@ enum Task {
 }
 
 impl Task {
+    fn requires_other(&self) -> bool {
+        matches!(self, Self::Distinct)
+            || matches!(self,Self::Registered(_,schema,_,_) if schema.lineage==Some(crate::registry::Lineage::Binary))
+    }
     fn bore_count(&self) -> Option<usize> {
         match self {
             Self::Registered(_, schema, args, _)
@@ -283,9 +308,11 @@ impl Task {
             Self::Cut(p, d, h, _) => points(p) && d.is_finite() && h.is_none_or(f64::is_finite),
             Self::Bisect(x) | Self::Finish(x, _, _) => x.is_finite(),
             Self::BoreInfo(count) => (1..=256).contains(count),
+            Self::EdgeVertices(ms) => EDGE_BATCH.contains(&ms.len()),
             Self::Plane(_)
             | Self::Curvature(_)
             | Self::Witness(_)
+            | Self::MassBounds
             | Self::Brep
             | Self::Properties
             | Self::Validate(_)
@@ -309,6 +336,8 @@ enum Answer {
     Curvature([f64; 4]),
     BoreInfo(Vec<[f64; 10]>),
     Witness(Vec<[f64; 5]>),
+    EdgeVertices(Vec<[usize; 2]>),
+    MassBounds([f64; 9]),
     Shape(bool),
     Plan1(Vec<plan::Item>),
     PlanError(u64, plan::Fault),
@@ -356,6 +385,8 @@ struct Output {
 const MAGIC: &[u8; 4] = b"OPW2";
 const META: usize = 64 << 20;
 const IMAGE: usize = 1 << 30;
+// Allow two decimal 64-bit indices per JSON row and space for the envelope.
+const EDGE_BATCH: std::ops::RangeInclusive<usize> = 1..=META / 64;
 fn read(r: &mut impl Read, max: usize) -> io::Result<Vec<u8>> {
     let mut magic = [0u8; 4];
     r.read_exact(&mut magic)?;
@@ -413,6 +444,14 @@ fn compatible(task: &Task, reply: &Answer, image: bool, topo: bool) -> bool {
         | (T::Validate(_) | T::Distinct, A::Value(_))
         | (T::Plan1(_), A::PlanError(..)) => empty,
         (T::Witness(members), A::Witness(records)) => empty && members.len() == records.len(),
+        (T::MassBounds, A::MassBounds(v)) => {
+            empty
+                && v.iter().all(|n| n.is_finite())
+                && (0..3).all(|i| v[i] < v[i + 3] && (v[i]..=v[i + 3]).contains(&v[i + 6]))
+        }
+        (T::EdgeVertices(edges), A::EdgeVertices(rows)) => {
+            empty && edges.len() == rows.len() && rows.iter().flatten().all(|&id| id != 0)
+        }
         (T::BoreInfo(count), A::BoreInfo(records)) => {
             empty
                 && *count == records.len()
@@ -500,6 +539,8 @@ struct Resident {
 #[derive(Default)]
 struct Cache {
     known: HashSet<u64>,
+    // Protect the live targets of enclosing binary recipes during tool replay.
+    protected: Vec<u64>,
     entries: VecDeque<Resident>,
     bytes: usize,
     release: Vec<u64>,
@@ -522,9 +563,13 @@ impl Cache {
                 }
             });
         }
-        // A comparison needs two inputs, even when either exceeds the soft limit.
+        // A comparison or a binary operation needs both live inputs.
         while self.entries.len() >= MAX_RESIDENT || self.bytes + size > MAX_TOPO {
-            let Some(i) = self.entries.iter().position(|e| Some(e.id) != pin) else {
+            let Some(i) = self
+                .entries
+                .iter()
+                .position(|e| Some(e.id) != pin && !self.protected.contains(&e.id))
+            else {
                 break;
             };
             let e = self.entries.remove(i).unwrap();
@@ -670,7 +715,24 @@ impl Lane {
                     node.parent.as_ref().map(|n| n.id),
                 ),
             };
-            let restored = self.call(start, node.id, parent, None, task, image)?;
+            let second = if task.requires_other() {
+                let tool = node.tool.as_ref().ok_or(KernelError::WorkerProtocol)?;
+                // Ordinary single-parent chains remain iterative. Only nested
+                // tool branches consume stack, with an explicit depth bound.
+                if self.cache.protected.len() >= 32 {
+                    return Err(KernelError::InvalidDimensions);
+                }
+                self.cache.protected.extend(pin);
+                let result = self.ensure(start, tool, parent);
+                if pin.is_some() {
+                    self.cache.protected.pop();
+                }
+                result?;
+                Some(tool.id)
+            } else {
+                None
+            };
+            let restored = self.call(start, node.id, parent, second, task, image)?;
             match restored.result {
                 Answer::Shape(local) if local == node.local && restored.topo == node.topo => {
                     self.cache.insert(node, pin)
@@ -713,11 +775,19 @@ fn dispatch(
     if matches!(reply.result, Answer::Bytes | Answer::Snapshot(true)) && reply.image.is_empty() {
         return Err(KernelError::WorkerProtocol);
     }
+    // Reject a foreign index or a non-vertex before returning this worker to the pool.
+    if let Answer::EdgeVertices(rows) = &reply.result {
+        let kinds = &body.ok_or(KernelError::WorkerProtocol)?.topology()?.kinds;
+        if rows.iter().flatten().any(|&id| kinds.get(id) != Some(&7)) {
+            return Err(KernelError::WorkerProtocol);
+        }
+    }
     let node = if let Answer::Shape(local) = reply.result {
         let node = Arc::new(Recipe {
             id: seq,
             task,
             parent: body.map(|b| b.node.clone()),
+            tool: other.map(|b| b.node.clone()),
             local,
             topo: std::mem::take(&mut reply.topo),
             checkpoint: OnceLock::new(),
@@ -750,7 +820,13 @@ fn as_bytes(out: Output) -> Result<Vec<u8>, KernelError> {
 
 impl Shape {
     fn build(parent: Option<&Self>, t: Task) -> Result<Self, KernelError> {
-        let (node, _) = dispatch(parent, None, t)?;
+        Self::with_tool(parent, None, t)
+    }
+    fn with_tool(parent: Option<&Self>, tool: Option<&Self>, t: Task) -> Result<Self, KernelError> {
+        if tool.is_some() != t.requires_other() {
+            return Err(KernelError::InvalidDimensions);
+        }
+        let (node, _) = dispatch(parent, tool, t)?;
         let node = node.ok_or(KernelError::WorkerProtocol)?;
         // DELTA_DECODE_BEGIN
         let topology = if node.topo.is_empty() {
@@ -789,6 +865,24 @@ impl Shape {
                 Occt::local_cut_enabled(),
             ),
         )
+    }
+    pub fn binary(&self, tool: &Self, req: &Invocation) -> Result<Self, KernelError> {
+        Self::with_tool(
+            Some(self),
+            Some(tool),
+            Task::Registered(
+                req.owner().into(),
+                req.descriptor().clone(),
+                req.args().clone(),
+                false,
+            ),
+        )
+    }
+    pub fn mass_bounds(&self) -> Result<[f64; 9], KernelError> {
+        match dispatch(Some(self), None, Task::MassBounds)?.1.result {
+            Answer::MassBounds(value) => Ok(value),
+            _ => Err(KernelError::WorkerProtocol),
+        }
     }
     pub fn checkpoint(&self) -> Result<(), KernelError> {
         if self.node.checkpoint.get().is_none() {
@@ -888,6 +982,34 @@ impl Shape {
             return Ok(w);
         }
         Err(KernelError::WorkerProtocol)
+    }
+    // Older OPW2 providers can still track the whole group. Never infer
+    // an individual endpoint from coordinates if incidence is unavailable.
+    pub fn supports_edge_vertices(&self) -> bool {
+        DEPLOYED
+            .get()
+            .is_some_and(|cap| cap.allows(&Task::EdgeVertices(Vec::new())))
+    }
+
+    /// One pair of body-local vertex indices per edge, in the requested direction.
+    pub fn edge_vertices(&self, members: Vec<Member>) -> Result<Vec<[usize; 2]>, KernelError> {
+        if members.is_empty() {
+            return Ok(Vec::new());
+        }
+        let kinds = &self.topology()?.kinds;
+        if members
+            .iter()
+            .any(|&[id, dir]| dir > 1 || kinds.get(id) != Some(&6))
+        {
+            return Err(KernelError::InvalidDimensions);
+        }
+        match dispatch(Some(self), None, Task::EdgeVertices(members))?
+            .1
+            .result
+        {
+            Answer::EdgeVertices(rows) => Ok(rows),
+            _ => Err(KernelError::WorkerProtocol),
+        }
     }
     pub fn brep(&self) -> Result<Vec<u8>, KernelError> {
         as_bytes(dispatch(Some(self), None, Task::Brep)?.1)
@@ -990,7 +1112,7 @@ impl Engine {
         if (h.seq == 0) != matches!(h.task, Task::Describe)
             || (matches!(h.task, Task::Describe) && (!h.release.is_empty() || h.parent.is_some()))
             || (self.live.contains_key(&h.seq) && !h.release.contains(&h.seq))
-            || h.other.is_some() != matches!(h.task, Task::Distinct)
+            || h.other.is_some() != h.task.requires_other()
             || h.release
                 .iter()
                 .any(|id| Some(*id) == h.parent || Some(*id) == h.other)
@@ -1029,11 +1151,17 @@ impl Engine {
                 ))));
             }
             Task::Registered(owner, schema, args, local) => {
-                if h.other.is_some() {
-                    return Err(InvalidArgument);
+                if let Some(id) = h.other {
+                    if Some(id) == h.parent || local {
+                        return Err(InvalidArgument);
+                    }
+                    let tool = self.live.get(&id).ok_or(InvalidArgument)?;
+                    self.providers
+                        .run_binary(&owner, &schema, &args, get()?, tool)?
+                } else {
+                    let run = self.providers.resolve(&owner, &schema, &args)?;
+                    run(h.parent.map(|_| get()).transpose()?, &args, local)?
                 }
-                let run = self.providers.resolve(&owner, &schema, &args)?;
-                run(h.parent.map(|_| get()).transpose()?, &args, local)?
             }
             Task::Restore => Native::thaw_transport(&image)?,
             Task::Snapshot => {
@@ -1057,6 +1185,7 @@ impl Engine {
             Task::Bisect(x) => get()?.bisect(x)?,
             Task::Cut(p, d, depth, local) => get()?.cut(&p, d, depth, local)?,
             Task::Finish(s, c, m) => get()?.finish(s, c, m)?,
+            Task::MassBounds => return Ok(Answer::MassBounds(get()?.mass_bounds()?)),
             Task::Plane(m) => return Ok(Answer::Plane(get()?.plane(m)?)),
             Task::Curvature(m) => return Ok(Answer::Curvature(get()?.curvature(m)?)),
             Task::BoreInfo(n) => return Ok(Answer::BoreInfo(get()?.bore_info(n)?)),
@@ -1066,6 +1195,12 @@ impl Engine {
                         .map(|m| get()?.witness(m))
                         .collect::<Result<_, _>>()?,
                 ));
+            }
+            Task::EdgeVertices(ms) => {
+                if !EDGE_BATCH.contains(&ms.len()) {
+                    return Err(InvalidArgument);
+                }
+                return Ok(Answer::EdgeVertices(get()?.edge_vertices(&ms)?));
             }
             Task::Brep => {
                 out.image = get()?.brep()?;
@@ -1668,6 +1803,44 @@ fn restores_unexported_history_after_loss_eviction_and_rejects_bad_replay() {
         )
     };
     let expected = proof(&right);
+    // Replay a binary result after the process that owned both operands died.
+    // The second operand is itself a binary recipe with two disjoint solids.
+    let registry = crate::registry::available().unwrap();
+    let bind =
+        |mode| registry.bind_feature("cut", "opus.combine", 1, [("mode".into(), mode)].into());
+    let fuse = bind(0.).unwrap();
+    let cut = bind(1.).unwrap();
+    assert!(bind(3.).is_err());
+    assert!(
+        registry
+            .bind_feature("cut", "opus.combine", 2, [("mode".into(), 1.)].into())
+            .is_err()
+    );
+    assert!(matches!(
+        Occt.apply(Some(&b), &cut),
+        Err(KernelError::InvalidDimensions)
+    ));
+    let punch = |x| {
+        Occt::prism(
+            &[[0., 0.], [2., 0.], [2., 2.], [0., 2.]],
+            &["A", "B", "C", "D"].map(String::from),
+            14.,
+            &[x, 3., -2., 1., 0., 0., 0., 1., 0.],
+        )
+        .unwrap()
+    };
+    let tools = punch(7.).apply_binary(&punch(20.), &fuse).unwrap();
+    let cut_result = b.apply_binary(&tools, &cut).unwrap();
+    let expected_cut = proof(&cut_result);
+    assert!((cut_result.properties().unwrap().volume - 9520.).abs() < 1e-7);
+    KILL_ON_SEND.set(true);
+    assert!(matches!(
+        b.apply_binary(&tools, &cut),
+        Err(KernelError::WorkerExited(_))
+    ));
+    assert_eq!(expected_cut, proof(&cut_result));
+    assert_eq!(expected, proof(&right));
+    assert_eq!(expected_cut, proof(&b.apply_binary(&tools, &cut).unwrap()));
     let sibling = Occt.apply(Some(&left), &hole(21.)).unwrap();
     let fork = proof(&sibling);
     assert!(right.0.node.checkpoint.get().is_none());
@@ -1842,6 +2015,10 @@ fn discovery_rejects_unknown_versions_owners_and_limits() {
     invalid.identity.2 += 1;
     assert!(invalid.extensions().is_err());
     let mut fewer = cap.clone();
+    fewer.operations.remove("EdgeVertices");
+    let incidence = Task::EdgeVertices(vec![[3, 0]]);
+    assert!(cap.allows(&incidence));
+    assert!(!fewer.allows(&incidence));
     fewer.operations.remove("Cut");
     let cut = Task::Cut(vec![[1., 2.]], 1., None, false);
     assert!(cap.allows(&cut));
@@ -1887,6 +2064,19 @@ fn response_kind_and_payloads_are_bound_to_the_request() {
         false,
         false
     ));
+    let edges = Task::EdgeVertices(vec![[3, 0]]);
+    let closed = Answer::EdgeVertices(vec![[6, 6]]);
+    assert!(compatible(&edges, &closed, false, false));
+    assert!(!compatible(&edges, &closed, true, false));
+    assert!(!compatible(&edges, &closed, false, true));
+    for bad in [vec![], vec![[6, 0]], vec![[6, 7], [8, 9]]] {
+        assert!(!compatible(
+            &edges,
+            &Answer::EdgeVertices(bad),
+            false,
+            false
+        ));
+    }
     for e in [Answer::Allocation, Answer::Failed, Answer::Invalid] {
         assert!(compatible(&cut, &e, false, false));
         assert!(!compatible(&cut, &e, true, false));

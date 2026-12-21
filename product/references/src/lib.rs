@@ -125,6 +125,22 @@ impl From<&str> for RefId {
     }
 }
 impl RefId {
+    /// An explicit choice on a split profile edge. The endpoint is a stable
+    /// sketch entity. Neither a fragment ordinal nor a world coordinate is saved.
+    pub fn at_endpoint(&self, point: &str) -> Result<Self, Status> {
+        let origin = self.expected.as_ref().ok_or(Status::Missing)?;
+        if !origin.role.is_edge()
+            || !origin.entities.iter().any(|id| id == point)
+            || self.name.starts_with("fragment:")
+        {
+            return Err(Status::Missing);
+        }
+        Ok(Self {
+            name: format!("fragment:{}:{}:{point}", self.name.len(), self.name),
+            expected: self.expected.clone(),
+        })
+    }
+
     /// One source edge, including all its proven fragments. The face name
     /// contains no selection ordinal, transient member or dimensional input.
     pub fn transition(feature: &str, edge: &str) -> Self {
