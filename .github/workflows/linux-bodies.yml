@@ -1,0 +1,87 @@
+name: Opus Linux bodies
+on:
+  push:
+    paths:
+      - '.github/workflows/linux-bodies.yml'
+      - 'product/**'
+      - 'contracts/featurelaag1/multi-body/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  bodies:
+    name: Linux OCCT 8.0.1 / multi-body
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CXXFLAGS: -D_GLIBCXX_USE_CXX11_ABI=0
+      CARGO_BUILD_JOBS: "3"
+      OMP_NUM_THREADS: "1"
+      RAYON_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Controleer de OCCT-bron en de binaire bibliotheken
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          timeout 180s curl -fLSs --retry 2 -o opencascade.zip https://codeload.github.com/Open-Cascade-SAS/OCCT/zip/refs/tags/V8_0_1
+          echo "7c033d917ee8f040c0512d289dcc5f02c148889d5bac17c3e25639accb44f0da  opencascade.zip" | sha256sum -c -
+          timeout 180s unzip -q opencascade.zip
+          timeout 180s cmake -S OCCT-8_0_1 -B sdk -DINSTALL_DIR_INCLUDE=include -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_MODULE_FoundationClasses=ON -DBUILD_MODULE_ModelingData=ON -DBUILD_MODULE_ModelingAlgorithms=ON \
+            -DBUILD_MODULE_Visualization=OFF -DBUILD_MODULE_ApplicationFramework=OFF -DBUILD_MODULE_DataExchange=OFF \
+            -DBUILD_MODULE_Draw=OFF -DUSE_FREETYPE=OFF -DUSE_TBB=OFF -DUSE_OPENGL=OFF -DUSE_VTK=OFF
+          test -f sdk/include/Standard_Version.hxx
+          timeout 180s python -m pip install --only-binary=:all: --no-deps -r "$GITHUB_WORKSPACE/legacy/phase0/requirements.txt"
+          libs=$(python -c 'import sysconfig;print(sysconfig.get_path("purelib")+"/cadquery_ocp_novtk.libs")')
+          mkdir -p sdk/lib
+          cp -a "$libs"/. sdk/lib/
+          cd sdk/lib
+          for lib in libTK*-*.so.8.0.1; do
+            ln -s "$lib" "${lib%%-*}.so"
+          done
+          sha256sum -c <<'EXPECTED'
+          01abc7c00c4f1190433e75d759f78d468ca2b2cb69f8fb67459c27c01ba653e5  libTKernel.so
+          fd1a204547cc3b40739011fe07341decbe53cacee87b397190d7a4c9d8cc083b  libTKFillet.so
+          105ccec8bd9b481b3b29ec171f491dc0c84f7b80eeb4365d8fe134c09aad6c02  libTKBO.so
+          02de784463200d16fc9791bd233ef14beea997c9f140d0d87d49f55d3518ccbb  libTKBRep.so
+          EXPECTED
+          echo "OPUS_OCCT_SDK=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
+          echo "OCCT_LIB=$PWD" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD" >> "$GITHUB_ENV"
+      - name: Bouw werkproces en waarnemer
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.89.0 --profile minimal
+          git rev-parse HEAD HEAD:product HEAD:contracts
+          timeout 180s cargo build --manifest-path product/Cargo.toml --release --locked --workspace --lib
+          timeout 180s cargo build --manifest-path product/Cargo.toml --release --locked --bin opus-kernel-worker --example opus-multi-body
+          ldd product/target/release/opus-kernel-worker
+      - name: Herhaal de Linux-contracten
+        run: |
+          set -euo pipefail
+          timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-occt-sys --lib combine_tests
+          timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-kernel --lib restores_unexported_history
+          timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-features --test bodies
+          c=contracts/featurelaag1/multi-body
+          r="$RUNNER_TEMP/multi-body.json"
+          python -B "$c/oracle.py" --selftest
+          timeout 180s python -B "$c/run.py" "$r" --ci-smoke --observer product/target/release/examples/opus-multi-body
+          timeout 180s python -B "$c/run.py" "$r" --ci-smoke --replay
+          if [ "$(nproc)" -ge 8 ]; then
+            timeout 180s python -B "$c/run.py" "$RUNNER_TEMP/multi-body-full.json" --observer product/target/release/examples/opus-multi-body
+            timeout 180s python -B "$c/run.py" "$RUNNER_TEMP/multi-body-full.json" --replay
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opus-multi-body-linux
+          path: ${{ runner.temp }}/multi-body*.json
+          if-no-files-found: warn
