@@ -8,7 +8,7 @@ use super::{
 };
 use opus_core::{Dimension, Quantity, resolve};
 use opus_graph::{Graph, Mode, Port, Rule, Snapshot};
-use opus_kernel::Occt;
+use opus_kernel::{Occt, RefId};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -38,19 +38,10 @@ pub struct DocumentSteps {
     steps: Steps,
     scope: Option<Box<Scope>>,
 }
-impl std::ops::Deref for DocumentSteps {
-    type Target = [(String, Operation)];
-    fn deref(&self) -> &Self::Target {
-        &self.steps
-    }
-}
-/// Inspect the individual worker operations (e.g. geometry witnesses).
-/// Only the complete plan can be used to rebuild a scoped document.
-impl IntoIterator for DocumentSteps {
-    type Item = (String, Operation);
-    type IntoIter = std::vec::IntoIter<Self::Item>;
-    fn into_iter(self) -> Self::IntoIter {
-        self.steps.into_iter()
+impl std::ops::Index<usize> for DocumentSteps {
+    type Output = (String, Operation);
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.steps[index]
     }
 }
 impl Part {
@@ -59,11 +50,14 @@ impl Part {
             || self
                 .features
                 .iter()
-                .any(|f| !f.suppressed && (f.command.is_some() || f.body_id.is_some()))
+                .any(|f| f.command.is_some() || f.body_id.is_some())
     }
 }
 
 impl DocumentSteps {
+    pub fn last(&self) -> Option<&(String, Operation)> {
+        self.steps.last()
+    }
     /// An editor of individual linear operations may not silently lose a selection.
     pub fn into_linear(self) -> Result<Steps> {
         if self.scope.is_some() {
@@ -93,9 +87,17 @@ impl DocumentSteps {
             }
         }
         let mut actions = Vec::new();
+        if bounds.is_empty() && steps.is_empty() {
+            return Err("feature.empty_part".into());
+        }
         let mut assigned: BTreeSet<_> = bounds.keys().cloned().collect();
         for (f, (_, op)) in part.features.iter().filter(|f| !f.suppressed).zip(&steps) {
-            if f.id.trim().is_empty() || f.body_id.as_ref().is_some_and(|v| v.trim().is_empty()) {
+            // Box IDs and feature IDs both name the producer of a persistent
+            // reference. A different body_id does not disambiguate its pins.
+            if f.id.trim().is_empty()
+                || bounds.contains_key(&f.id)
+                || f.body_id.as_ref().is_some_and(|v| v.trim().is_empty())
+            {
                 return Err(Failure::InvalidSelection.into());
             }
             if let Some(c) = &f.command {
@@ -144,12 +146,18 @@ enum Key {
 struct Row {
     set: BodySet,
     stages: BTreeMap<String, Rc<Stage>>,
+    selection: Option<RefId>,
 }
 pub(super) struct Revision {
     identity: KernelIdentity,
     graph: Snapshot<Key, SetPort, Token>,
     sources: Bounds,
     rows: BTreeMap<String, Row>,
+}
+impl Revision {
+    pub(super) fn selection_at(&self, feature: &str) -> Option<&RefId> {
+        self.rows.get(feature)?.selection.as_ref()
+    }
 }
 impl History {
     /// All live bodies, including retained tools. output() alone is meaningful
@@ -219,6 +227,7 @@ impl Row {
         Ok(Self {
             set: BodySet::new(map)?,
             stages,
+            selection: None,
         })
     }
 
@@ -246,7 +255,11 @@ impl Row {
             };
             stages.insert(id.clone(), view);
         }
-        Ok(Self { set, stages })
+        Ok(Self {
+            set,
+            stages,
+            selection: None,
+        })
     }
 
     fn apply(
@@ -255,7 +268,7 @@ impl Row {
         op: &Operation,
         selected: Option<&str>,
         parent: Option<&Self>,
-        prior: Option<&Self>,
+        prior: Option<&RefId>,
     ) -> Result<Self> {
         let root = op.source_entities().is_some();
         let body_id = match selected {
@@ -280,8 +293,24 @@ impl Row {
                     .as_ref(),
             )
         };
-        let old = prior.and_then(|r| r.stages.get(body_id)).map(Rc::as_ref);
-        let output = Stage::compute(kernel, id, op, input, old)?;
+        let output = if let Operation::Holes {
+            centers,
+            diameter,
+            depth,
+        } = op
+        {
+            // A boolean no longer has the XY stock-height proof. Use the actual,
+            // surviving top face and a supervised bore, never the old stock bounds.
+            let before = input.ok_or(Failure::InvalidSelection)?;
+            let top = before.pin(&RefId::from("top").with_previous(prior))?;
+            let bore = super::bodies::top_bores(id, before, &top, centers, *diameter, *depth)?;
+            let mut stage = Stage::compute(kernel, id, &bore, input, None)?;
+            stage.selection = Some(top);
+            stage
+        } else {
+            Stage::compute(kernel, id, op, input, prior)?
+        };
+        let selection = output.selection.clone();
         if !output.body.validate()? || output.body.properties()?.solids != 1 {
             return Err(Failure::Refused(id.into()).into());
         }
@@ -293,7 +322,11 @@ impl Row {
         };
         let mut stages = parent.map(|r| r.stages.clone()).unwrap_or_default();
         stages.insert(body_id.to_owned(), Rc::new(output));
-        Ok(Self { set, stages })
+        Ok(Self {
+            set,
+            stages,
+            selection,
+        })
     }
 }
 
@@ -308,6 +341,9 @@ impl<K: Kernel<Body = Body>> BuildInput<K> for DocumentSteps {
             return self.steps.execute(kernel, previous, checkpoint);
         };
         let identity = kernel.identity();
+        if identity != Occt.identity() {
+            return Err("feature.kernel_mismatch".into());
+        }
         let old = previous
             .and_then(History::revision)
             .filter(|r| r.identity == identity);
@@ -356,9 +392,14 @@ impl<K: Kernel<Body = Body>> BuildInput<K> for DocumentSteps {
                     Action::Combine(command) => parent
                         .ok_or(Failure::InvalidSelection)?
                         .combine(command, &feature.0, prior, identity)?,
-                    Action::Apply(target) => {
-                        Row::apply(kernel, id, &feature.0, target.as_deref(), parent, prior)?
-                    }
+                    Action::Apply(target) => Row::apply(
+                        kernel,
+                        id,
+                        &feature.0,
+                        target.as_deref(),
+                        parent,
+                        previous.and_then(|h| h.selection_at(id)),
+                    )?,
                 },
             };
             rows.insert(id.clone(), next);

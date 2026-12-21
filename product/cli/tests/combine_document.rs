@@ -118,6 +118,78 @@ fn rejects_broken_bindings_before_any_partial_result() {
     let mut v = part(false);
     v["bodies"][1]["id"] = json!("base");
     assert!(solve(&v, None).is_err());
+    let mut invalid_sketch = part(true);
+    invalid_sketch["sketch"]["points"] = json!([{"id":"a","x":1,"y":1},{"id":"a","x":2,"y":2}]);
+    assert_eq!(
+        solve(&invalid_sketch, None).err().unwrap().to_string(),
+        "sketch.duplicate_id"
+    );
+}
+
+fn pad() -> Value {
+    let mut v = part(false);
+    v["bodies"] = json!([]);
+    let ids = ["A", "B", "C", "D"];
+    v["profile"] = json!(ids);
+    v["sketch"]["points"] = json!([{"id":"A","x":0,"y":0},{"id":"B","x":40,"y":0},
+        {"id":"C","x":40,"y":20},{"id":"D","x":0,"y":20}]);
+    v["sketch"]["constraints"] =
+        json!(ids.map(|id| json!({"kind":"fix","refs":[id],"value":null})));
+    v["features"] = json!([{"id":"base","kind":"extrude","values":[["height","W"]]}]);
+    v
+}
+
+#[test]
+fn change_of_route_does_not_forget_a_captured_edge() -> Result<()> {
+    for initially_scoped in [true, false] {
+        let mut v = pad();
+        v["features"].as_array_mut().unwrap().push(json!({
+            "id":"round","kind":"fillet","anchor":"edge","values":[["radius",1]]
+        }));
+        if initially_scoped {
+            v["features"][0]["body_id"] = json!("base");
+        }
+        let old = solve(&v, None)?;
+        v["features"][0]["body_id"] = if initially_scoped {
+            Value::Null
+        } else {
+            json!("base")
+        };
+        v["profile"] = json!(["B", "C", "D", "A"]);
+        for (i, key) in ["B", "C", "D", "A"].iter().enumerate() {
+            v["sketch"]["points"][i]["id"] = json!(key);
+        }
+        let cause = solve(&v, Some(&old)).err().unwrap();
+        assert_eq!(cause.to_string(), "kernel.Reference(ProvenanceChanged)");
+    }
+    Ok(())
+}
+
+#[test]
+fn suppression_preserves_both_sources_and_unsuppression_consumes_the_tool() -> Result<()> {
+    let mut v = pad();
+    let mut op = part(false)["features"][0].clone();
+    op["command"]["mode"] = json!("common");
+    let list = v["features"].as_array_mut().unwrap();
+    list.push(json!({"id":"tool","kind":"extrude","values":[["height",5]]}));
+    list.push(op);
+    let on = solve(&v, None)?;
+    v["features"][2]["suppressed"] = json!(true);
+    let off = solve(&v, Some(&on))?;
+    let cold = solve(&v, None)?;
+    for both in [&off, &cold] {
+        assert_eq!(both.body_set().unwrap().iter().count(), 2);
+        assert!(both.output().is_none());
+    }
+    v["features"][2]["suppressed"] = json!(false);
+    let again = solve(&v, Some(&off))?;
+    assert_eq!(again.recomputed, [2]);
+    assert!((Occt.measure(again.output().unwrap())?.volume - 4000.).abs() < 1e-7);
+    assert_eq!(
+        Occt.serialize(on.output().unwrap())?,
+        Occt.serialize(again.output().unwrap())?
+    );
+    Ok(())
 }
 
 #[test]
@@ -162,6 +234,15 @@ fn regular_extrusion_and_box_share_one_part() -> Result<()> {
     );
     let built = solve(&v, None)?;
     assert!((Occt.measure(built.output().unwrap())?.volume - 500.).abs() < 1e-7);
+    // Both producers name A→B. Different body IDs cannot make two identical
+    // producer IDs safe to pin, even if the dimensions happen to differ.
+    let mut conflicting = v.clone();
+    conflicting["features"][0]["id"] = json!("tool");
+    let cause = solve(&conflicting, Some(&built)).err().unwrap();
+    assert!(matches!(
+        cause.downcast_ref::<Failure>(),
+        Some(Failure::InvalidSelection)
+    ));
     v["parameters"][0][1] = json!("8 mm");
     let edited = solve(&v, Some(&built))?;
     assert!((Occt.measure(edited.output().unwrap())?.volume - 400.).abs() < 1e-7);

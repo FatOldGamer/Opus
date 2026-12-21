@@ -325,7 +325,14 @@ impl Lane {
             Some(Value::Shape(v)) if v.owner == lane => Some(self.live(v)?),
             _ => None,
         };
-        let stage = Stage::compute(&Occt, id, op, parent, prior_stage).map_err(text)?;
+        let stage = Stage::compute(
+            &Occt,
+            id,
+            op,
+            parent,
+            prior_stage.and_then(|s| s.selection.as_ref()),
+        )
+        .map_err(text)?;
         if let Some(prior) = job.prior.first()
             && let Value::Shape(v) = prior.as_ref()
             && v.owner == lane

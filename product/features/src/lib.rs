@@ -179,9 +179,7 @@ impl Part {
     }
     fn resolve_from(&self, cold: bool, registry: Option<&Registry>) -> Result<DocumentSteps> {
         let table = evaluate(&self.parameters)?;
-        let profile = if !self.bodies.is_empty() && self.profile.is_empty() {
-            Vec::new()
-        } else if cold {
+        let profile = if cold {
             self.sketch.fresh_profile(&self.profile, &table)?
         } else {
             self.sketch.profile(&self.profile, &table)?
@@ -587,10 +585,6 @@ impl<K: Kernel> BuildInput<K> for Steps {
         if steps.is_empty() {
             return Err("feature.empty_part".into());
         }
-        // Even identical input keys must miss after a kernel/writer/tolerance change.
-        let identity = kernel.identity();
-        let previous = previous
-            .filter(|h| h.is_linear() && h.output().is_some_and(|s| s.identity == identity));
         History::run(steps, previous, kernel, checkpoint)
     }
 }
@@ -600,7 +594,7 @@ impl<B: ReferenceBody> Stage<B> {
         id: &str,
         op: &Operation,
         parent: Option<&Self>,
-        prior: Option<&Self>,
+        prior_selection: Option<&RefId>,
     ) -> Result<Self> {
         if matches!(op,Operation::Registered(r) if r.source_id().is_some_and(|source|source!=id)) {
             return Err("feature.source_mismatch".into());
@@ -612,7 +606,7 @@ impl<B: ReferenceBody> Stage<B> {
         let selected;
         let mut selection = None;
         let operation = if let Operation::Finish { edge, size, kind } = op {
-            let request = edge.with_previous(prior.and_then(|stage| stage.selection.as_ref()));
+            let request = edge.with_previous(prior_selection);
             let target = parent.ok_or("feature.missing_parent")?.pin(&request)?;
             selection = Some(target.clone());
             selected = Operation::Finish {

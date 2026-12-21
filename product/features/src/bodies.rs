@@ -108,6 +108,41 @@ impl Mode {
     }
 }
 
+pub(super) fn top_bores(
+    id: &str,
+    parent: &Body,
+    top: &RefId,
+    centers: &[[f64; 2]],
+    diameter: f64,
+    depth: Option<f64>,
+) -> Result<Operation, Failure> {
+    let [[_, _, z], normal] = parent.plane(top)?;
+    if normal[0].abs() > 1e-10 || normal[1].abs() > 1e-10 || normal[2] <= 0. {
+        return Err(Failure::SelectionLost(id.into()));
+    }
+    let centres = centers
+        .iter()
+        .enumerate()
+        .map(|(i, &[x, y])| (i.to_string(), [x, y, z]))
+        .collect();
+    let args = [
+        ("through".into(), if depth.is_some() { 0. } else { 1. }),
+        ("depth".into(), depth.unwrap_or(0.)),
+        ("diameter".into(), diameter),
+    ]
+    .into();
+    Ok(registry::available()?.bind_bores(
+        id,
+        "opus.face-hole",
+        1,
+        args,
+        registry::BoreSelection {
+            support: top.clone(),
+            centres,
+        },
+    )?)
+}
+
 fn operation(reg: &Registry, id: &str, mode: Mode) -> Result<Operation, Failure> {
     Ok(reg.bind_feature(id, "opus.combine", 1, mode.arguments())?)
 }

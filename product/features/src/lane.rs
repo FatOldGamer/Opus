@@ -60,8 +60,11 @@ impl History {
     }
 }
 impl<B: opus_kernel::ReferenceBody> History<B> {
-    pub(super) fn is_linear(&self) -> bool {
-        matches!(self.backing, Backing::Linear(_))
+    pub(super) fn selection_at(&self, id: &str) -> Option<&super::RefId> {
+        match &self.backing {
+            Backing::Linear(_) => self.stage(id)?.selection.as_ref(),
+            Backing::Scoped(r) => r.selection_at(id),
+        }
     }
     pub fn stage(&self, id: &str) -> Option<&Stage<B>> {
         self.local.get(id).map(Rc::as_ref)
@@ -80,6 +83,12 @@ impl<B: opus_kernel::ReferenceBody> History<B> {
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
         let identity = k.identity();
+        // A route change invalidates graph reuse but never releases a pin.
+        let bindings = previous;
+        let previous = previous.filter(|h| {
+            matches!(h.backing, Backing::Linear(_))
+                && h.output().is_some_and(|s| s.identity == identity)
+        });
         let mut order = Vec::<String>::with_capacity(steps.len());
         let mut rules = vec![];
         let mut positions = BTreeMap::new();
@@ -154,7 +163,7 @@ impl<B: opus_kernel::ReferenceBody> History<B> {
                     }
                 }
                 Some(_) => return Err("feature.plan_out_of_order".into()),
-                None => Stage::compute(k, id, op, prev, previous.and_then(|h| h.stage(id)))?,
+                None => Stage::compute(k, id, op, prev, bindings.and_then(|h| h.selection_at(id)))?,
             };
             if let Some(old) = previous.and_then(|h| h.stage(id)) {
                 let equal = next.same(k, old)?;

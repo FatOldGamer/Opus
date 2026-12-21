@@ -165,7 +165,7 @@ fn verify(doc: &Value) -> Result<Value> {
         let reference = build(&FullOcct, part.fresh_steps()?, None)?;
         assert_eq!(current.order(), reference.order());
         let mut stages = Vec::new();
-        for (id, op) in request {
+        for (id, op) in request.into_linear()? {
             let shape = current.stage(&id).ok_or("missing stage")?;
             let a = shape.evidence(&Occt)?;
             let b = reference
