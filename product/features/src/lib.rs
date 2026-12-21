@@ -2,6 +2,8 @@
 //! Resolve parametric feature ports and evaluate their ordered body dependencies.
 use opus_core::{Dimension, Expression, evaluate, resolve};
 pub mod bodies;
+mod document;
+pub use document::DocumentSteps;
 mod lane;
 pub mod parallel;
 pub mod placement;
@@ -74,6 +76,8 @@ impl<B: ReferenceBody> Stage<B> {
 #[derive(Deserialize)]
 pub struct Part {
     pub parameters: Vec<(String, Expression)>,
+    #[serde(default)]
+    bodies: Vec<document::Stock>,
     sketch: Sketch,
     profile: Vec<String>,
     features: Vec<Feature>,
@@ -83,7 +87,9 @@ struct Feature {
     id: String,
     kind: String,
     operation_version: Option<u32>,
-    values: Vec<(String, Option<Expression>)>,
+    values: Option<Vec<(String, Option<Expression>)>>,
+    body_id: Option<String>,
+    command: Option<bodies::Combine>,
     anchor: Option<String>,
     path: Option<Vec<Vec<[Expression; 3]>>>,
     sections: Option<Vec<Section>>,
@@ -157,28 +163,32 @@ impl Part {
             .1 = value;
         Ok(())
     }
-    pub fn steps(&self) -> Result<Steps> {
+    pub fn steps(&self) -> Result<DocumentSteps> {
         self.resolve_steps(false)
     }
-    pub fn fresh_steps(&self) -> Result<Steps> {
+    pub fn fresh_steps(&self) -> Result<DocumentSteps> {
         self.resolve_steps(true)
     }
     /// Resolve extensions against a supplied worker catalogue. This also
     /// allows other headless kernels to use exactly the same document parser.
-    pub fn steps_with_registry(&self, registry: &Registry) -> Result<Steps> {
+    pub fn steps_with_registry(&self, registry: &Registry) -> Result<DocumentSteps> {
         self.resolve_from(false, Some(registry))
     }
-    fn resolve_steps(&self, cold: bool) -> Result<Steps> {
+    fn resolve_steps(&self, cold: bool) -> Result<DocumentSteps> {
         self.resolve_from(cold, None)
     }
-    fn resolve_from(&self, cold: bool, registry: Option<&Registry>) -> Result<Steps> {
+    fn resolve_from(&self, cold: bool, registry: Option<&Registry>) -> Result<DocumentSteps> {
         let table = evaluate(&self.parameters)?;
-        let profile = if cold {
+        let profile = if !self.bodies.is_empty() && self.profile.is_empty() {
+            Vec::new()
+        } else if cold {
             self.sketch.fresh_profile(&self.profile, &table)?
         } else {
             self.sketch.profile(&self.profile, &table)?
         };
-        Self::resolve_registered(&self.features, &self.profile, &profile, &table, registry)
+        let steps =
+            Self::resolve_registered(&self.features, &self.profile, &profile, &table, registry)?;
+        DocumentSteps::resolve(self, steps, &table)
     }
     fn resolve_features(
         features: &[Feature],
@@ -210,6 +220,9 @@ impl Part {
                 f.faces.is_some() || f.neutral_edge.is_some() || f.neutral_plane.is_some();
             let has_centres = f.centres.is_some() || f.support.is_some();
             let has_edges = f.edges.is_some() || f.supports.is_some();
+            if f.command.is_some() && !f.kind.contains('.') {
+                return Err("feature.unexpected_command".into());
+            }
             if f.kind.contains('.') {
                 if f.anchor.is_some() {
                     return Err("feature.unsupported_anchor".into());
@@ -224,8 +237,31 @@ impl Part {
                     }
                 };
                 let descriptor = index.descriptor(&f.kind, version)?;
+                if descriptor.lineage == Some(registry::Lineage::Binary) {
+                    let c = f.command.as_ref().ok_or("feature.missing_command")?;
+                    if c.id != f.id
+                        || f.body_id.is_some()
+                        || f.values.as_ref().is_some_and(|v| !v.is_empty())
+                        || has_edges
+                        || has_centres
+                        || has_selection
+                        || f.open_faces.is_some()
+                        || f.path.is_some()
+                        || f.sections.is_some()
+                    {
+                        return Err("feature.conflicting_inputs".into());
+                    }
+                    steps.push((
+                        f.id.clone(),
+                        index.bind_feature(&f.id, &f.kind, version, c.mode.arguments())?,
+                    ));
+                    continue;
+                }
+                if f.command.is_some() {
+                    return Err("feature.unexpected_command".into());
+                }
                 let mut args = BTreeMap::new();
-                for (port, expr) in &f.values {
+                for (port, expr) in f.values.as_ref().ok_or("feature.missing_values")? {
                     let unit = match descriptor.unit(port)? {
                         Unit::Scalar => Dimension::Scalar,
                         Unit::Length => Dimension::Length,
@@ -381,7 +417,7 @@ impl Part {
                 );
             }
             let mut ports = BTreeMap::new();
-            for (name, expr) in &f.values {
+            for (name, expr) in f.values.as_ref().ok_or("feature.missing_values")? {
                 let dim = match name.as_str() {
                     "angle_degrees" => Dimension::Angle,
                     "count" => Dimension::Scalar,
@@ -515,26 +551,48 @@ pub fn profile_steps(
     steps.push((kind.to_owned(), operation(profile, kind, None, ports)?));
     Ok(steps)
 }
+/// Raw linear steps remain available to alternate kernels. Document steps
+/// additionally carry the resolved body scope, which must never be discarded.
+pub trait BuildInput<K: Kernel> {
+    fn execute(
+        self,
+        kernel: &K,
+        previous: Option<&History<K::Body>>,
+        checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<History<K::Body>>;
+}
 pub fn build<K: Kernel>(
     kernel: &K,
-    steps: Steps,
+    steps: impl BuildInput<K>,
     previous: Option<&History<K::Body>>,
 ) -> Result<History<K::Body>> {
     build_checked(kernel, steps, previous, || Ok(()))
 }
 pub fn build_checked<K: Kernel>(
     kernel: &K,
-    steps: Steps,
+    steps: impl BuildInput<K>,
     previous: Option<&History<K::Body>>,
     checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<History<K::Body>> {
-    if steps.is_empty() {
-        return Err("feature.empty_part".into());
+    steps.execute(kernel, previous, checkpoint)
+}
+impl<K: Kernel> BuildInput<K> for Steps {
+    fn execute(
+        self,
+        kernel: &K,
+        previous: Option<&History<K::Body>>,
+        checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<History<K::Body>> {
+        let steps = self;
+        if steps.is_empty() {
+            return Err("feature.empty_part".into());
+        }
+        // Even identical input keys must miss after a kernel/writer/tolerance change.
+        let identity = kernel.identity();
+        let previous = previous
+            .filter(|h| h.is_linear() && h.output().is_some_and(|s| s.identity == identity));
+        History::run(steps, previous, kernel, checkpoint)
     }
-    // Even identical input keys must miss after a kernel/writer/tolerance change.
-    let identity = kernel.identity();
-    let previous = previous.filter(|h| h.output().is_some_and(|s| s.identity == identity));
-    History::run(steps, previous, kernel, checkpoint)
 }
 impl<B: ReferenceBody> Stage<B> {
     fn compute(

@@ -87,6 +87,7 @@ impl From<registry::RegistryError> for Failure {
 #[derive(Clone)]
 struct Evaluation {
     command: Combine,
+    operation: Operation,
     inputs: BTreeMap<String, Weak<Body>>,
 }
 #[derive(Clone)]
@@ -96,13 +97,19 @@ pub struct BodySet {
     evaluation: Option<Arc<Evaluation>>,
 }
 
+impl Mode {
+    pub(super) fn arguments(self) -> BTreeMap<String, f64> {
+        let value = match self {
+            Mode::Union => 0.,
+            Mode::Cut => 1.,
+            Mode::Common => 2.,
+        };
+        [("mode".into(), value)].into()
+    }
+}
+
 fn operation(reg: &Registry, id: &str, mode: Mode) -> Result<Operation, Failure> {
-    let value = match mode {
-        Mode::Union => 0.,
-        Mode::Cut => 1.,
-        Mode::Common => 2.,
-    };
-    Ok(reg.bind_feature(id, "opus.combine", 1, [("mode".into(), value)].into())?)
+    Ok(reg.bind_feature(id, "opus.combine", 1, mode.arguments())?)
 }
 
 impl BodySet {
@@ -125,6 +132,16 @@ impl BodySet {
     }
     pub fn get(&self, id: &str) -> Option<&Arc<Body>> {
         self.bodies.get(id)
+    }
+
+    pub(super) fn with_body(&self, id: &str, body: Arc<Body>) -> Self {
+        let mut next = self.clone();
+        next.evaluation = None;
+        next.bodies.insert(id.to_owned(), body);
+        next.origins
+            .entry(id.to_owned())
+            .or_insert_with(|| id.to_owned());
+        next
     }
 
     fn selections(&self, c: &Combine) -> Result<(), Failure> {
@@ -151,6 +168,17 @@ impl BodySet {
     /// Build a preview without altering the source. Publish this entire value
     /// via Workspace::finish only after successful validation of every target.
     pub fn evaluate(&self, command: &Combine, previous: Option<&Self>) -> Result<Self, Failure> {
+        let reg = registry::available()?;
+        let op = operation(&reg, &command.id, command.mode)?;
+        self.evaluate_bound(command, &op, previous)
+    }
+
+    pub(super) fn evaluate_bound(
+        &self,
+        command: &Combine,
+        combine: &Operation,
+        previous: Option<&Self>,
+    ) -> Result<Self, Failure> {
         self.selections(command)?;
         let mut normalized = command.clone();
         normalized.targets.sort();
@@ -168,10 +196,11 @@ impl BodySet {
         };
         let compatible = previous
             .and_then(|p| p.evaluation.as_ref().map(|e| (p, e)))
-            .filter(|(_, e)| e.command == *c && c.tools.iter().all(|t| same(t, e)));
+            .filter(|(_, e)| {
+                e.command == *c && e.operation == *combine && c.tools.iter().all(|t| same(t, e))
+            });
         let mut output = self.clone();
         let reg = registry::available()?;
-        let combine = operation(&reg, &c.id, c.mode)?;
         let mut prepared = None;
         for target in &c.targets {
             let parts: Vec<_> = c.split.iter().filter(|p| p.target == *target).collect();
@@ -195,7 +224,7 @@ impl BodySet {
                     return Err(Failure::Refused(target.clone()));
                 }
                 let shape = body
-                    .apply_binary(tool, &combine)
+                    .apply_binary(tool, combine)
                     .map_err(|e| Failure::operation(target, e))?;
                 let props = shape.properties()?;
                 if props.solids == 0
@@ -232,6 +261,7 @@ impl BodySet {
         }
         output.evaluation = Some(Arc::new(Evaluation {
             command: normalized,
+            operation: combine.clone(),
             inputs,
         }));
         Ok(output)

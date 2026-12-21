@@ -105,6 +105,40 @@ De [migratietests](../product/storage/tests/migration.rs) maken hun eigen
 v1-bestand met SQL. De [opslagimplementatie](../product/storage/src/lib.rs)
 heeft geen afhankelijkheid van OCCT of de modelleerlaag.
 
+## Lichamen en samenvoegen
+
+De normale leesroute gaat via `opus_storage::load`, `Part::steps` of `Part::fresh_steps`, `build` en de publicatie van de hele `History` in `Workspace`. De extra documentvelden gebruiken de bestaande opslag van v2. Een document zonder expliciete lichamen of lichaamskeuzes volgt de bestaande enkelvoudige route.
+
+Dit is een volledig voorbeeld met een benoemde plaat en een gereedschap. De uitsparing loopt door de plaat. De maat van de plaat en de breedte van het gereedschap zijn onafhankelijk instelbaar.
+
+```json
+{
+  "title": "Plaat met uitsparing",
+  "parameters": [["W", "44 mm"], ["S", "4 mm"]],
+  "profile": [],
+  "sketch": {"points": [], "lines": [], "circles": [], "constraints": []},
+  "bodies": [
+    {"id": "plaat", "box": [0, 0, 0, "W", 30, 10]},
+    {"id": "stempel", "box": [20, 10, -1, "20 mm + S", 20, 11]}
+  ],
+  "features": [
+    {
+      "kind": "opus.combine", "id": "uitsparing", "operation_version": 1,
+      "command": {
+        "id": "uitsparing", "targets": ["plaat"], "tools": ["stempel"],
+        "mode": "cut", "keep_tools": true, "split": []
+      }
+    }
+  ]
+}
+```
+
+`box` bevat de kleinste en grootste XYZ-coördinaten in mm of als lengte-expressies. Ook een profielbewerking die zelf een lichaam maakt, zoals een extrusie, kan via `body_id` een nieuw lichaam benoemen. Een ID mag binnen dezelfde opbouw slechts eenmaal ontstaan. Een vervolgbewerking bij meerdere lichamen moet met `body_id` één levend doel kiezen. Een steunvlak of rand wordt op dat lichaam tegen de bewaarde herkomst getoetst.
+
+Bij de binaire opdracht is `command.id` gelijk aan de feature-ID. Alleen `command.mode` bepaalt de keuze uit `union`, `cut` en `common`. Het veld `values` kan hier ontbreken of leeg zijn. De opdracht gebruikt de vereniging van de gereedschappen voor elk doel. Bij `keep_tools: false` vervallen de gereedschappen pas als de opdracht als geheel slaagt. Bij splitsing beschrijft ieder element van `split` het bronlichaam `target`, een nieuwe `id` en een eerder vastgelegd uniek bronvlak `face`. Bij twijfel blijft de laatste publicatie intact.
+
+`History::body_set()` geeft de volledige verzameling na de laatste stap. Met `body_at(feature, body)` is een afzonderlijk tussenresultaat bereikbaar. `output()` geeft bij meer dan één lichaam geen impliciet gekozen resultaat. Het afzonderlijke proefmodel met losse parallelle zijtakken accepteert uitsluitend een enkelvoudige stam.
+
 ## Bestandsrechten en restbestanden
 
 Opslaan en migreren schrijven eerst een afzonderlijke SQLite-database naast het doel. Een nieuw bestand krijgt de systeemstandaard van die map, op Unix met het actieve aanmaakmasker. Vervanging neemt op Unix de toegangsbits over. Op Windows bewaart ReplaceFile de bestaande toegangscontrolelijst. Als dit mislukt, meldt Opus een fout. De Unix-garantie omvat geen overdracht van eigenaar, uitgebreide ACL’s of andere bestandssysteemmetadata.

@@ -1,0 +1,42 @@
+{
+  "source": {
+    "title": "Boorplaat",
+    "parameters": [["W", "44 mm"], ["S", "4 mm"]],
+    "profile": [],
+    "sketch": {"points": [], "lines": [], "circles": [], "constraints": []},
+    "bodies": [
+      {"id": "base", "box": [0, 0, 0, "W", 30, 10]},
+      {"id": "tool", "box": [20, 10, -1, "20 mm + S", 20, 11]},
+      {"id": "spare", "box": [60, 0, 0, 65, 5, 5]}
+    ],
+    "features": []
+  },
+  "combine": {
+    "kind": "opus.combine",
+    "id": "combine",
+    "operation_version": 1,
+    "command": {
+      "id": "combine",
+      "targets": ["base"],
+      "tools": ["tool"],
+      "mode": "cut",
+      "keep_tools": true,
+      "split": []
+    }
+  },
+  "support": "swept:A→B",
+  "hole": {
+    "kind": "opus.face-hole",
+    "body_id": "base",
+    "id": "bore",
+    "operation_version": 1,
+    "centres": [{"id": "p", "at": [8, 0, 5]}],
+    "values": [["diameter", 4], ["depth", 4], ["through", 0]]
+  },
+  "parameters": [
+    [["W", "44 mm"], ["S", "4 mm"]],
+    [["W", "50 mm"], ["S", "4 mm"]],
+    [["W", "50 mm"], ["S", "8 mm"]]
+  ],
+  "unknown_target": "ghost"
+}

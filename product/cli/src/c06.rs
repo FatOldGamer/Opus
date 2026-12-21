@@ -53,7 +53,9 @@ fn cut(steps: &mut Steps, [x, y, diameter]: [f64; 3]) {
 }
 
 fn document(input: &Value) -> Result<Steps> {
-    serde_json::from_value::<Part>(input.clone())?.steps()
+    serde_json::from_value::<Part>(input.clone())?
+        .steps()?
+        .into_linear()
 }
 
 fn ports(history: &History) -> Result<NamedPorts> {

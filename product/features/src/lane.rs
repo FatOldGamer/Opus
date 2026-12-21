@@ -23,20 +23,51 @@ impl Port<Version> for BodyPort {
     }
 }
 
+enum Backing {
+    Linear(Snapshot<(KernelIdentity, Operation), BodyPort, Version>),
+    Scoped(Box<super::document::Revision>),
+}
 pub struct History<B = opus_kernel::Body> {
-    graph: Snapshot<(KernelIdentity, Operation), BodyPort, Version>,
+    backing: Backing,
     local: BTreeMap<String, Rc<Stage<B>>>,
     order: Vec<String>,
     pub recomputed: Vec<usize>,
     pub reused: Vec<usize>,
     pub decisions: Vec<(String, bool)>,
 }
+impl History {
+    pub(super) fn scoped(
+        revision: super::document::Revision,
+        local: BTreeMap<String, Rc<Stage>>,
+        order: Vec<String>,
+        recomputed: Vec<usize>,
+        reused: Vec<usize>,
+    ) -> Self {
+        Self {
+            backing: Backing::Scoped(Box::new(revision)),
+            local,
+            order,
+            recomputed,
+            reused,
+            decisions: vec![],
+        }
+    }
+    pub(super) fn revision(&self) -> Option<&super::document::Revision> {
+        match &self.backing {
+            Backing::Scoped(r) => Some(r),
+            Backing::Linear(_) => None,
+        }
+    }
+}
 impl<B: opus_kernel::ReferenceBody> History<B> {
+    pub(super) fn is_linear(&self) -> bool {
+        matches!(self.backing, Backing::Linear(_))
+    }
     pub fn stage(&self, id: &str) -> Option<&Stage<B>> {
         self.local.get(id).map(Rc::as_ref)
     }
     pub fn output(&self) -> Option<&Stage<B>> {
-        self.order.last().and_then(|id| self.stage(id))
+        self.stage(self.order.last().map_or("", String::as_str))
     }
     pub fn order(&self) -> &[String] {
         &self.order
@@ -147,7 +178,10 @@ impl<B: opus_kernel::ReferenceBody> History<B> {
         let graph = plan
             .run(
                 Mode::Fine,
-                previous.map(|h| &h.graph),
+                previous.and_then(|h| match &h.backing {
+                    Backing::Linear(graph) => Some(graph),
+                    Backing::Scoped(_) => None,
+                }),
                 || checkpoint().map_err(|e| e.to_string()),
                 |jobs| {
                     jobs.into_iter()
@@ -179,7 +213,7 @@ impl<B: opus_kernel::ReferenceBody> History<B> {
             local.retain(|id, _| keep.contains(id));
         }
         Ok(Self {
-            graph,
+            backing: Backing::Linear(graph),
             local,
             order,
             recomputed,

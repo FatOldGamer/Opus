@@ -142,6 +142,9 @@ fn edge(id: &str, p: Field) -> (String, Field) {
 impl Plan {
     fn new(doc: &BranchDocument, width: usize) -> Result<Self> {
         let part = &doc.part;
+        if part.scoped() {
+            return Err("feature.body_scope_requires_document_build".into());
+        }
         let mut rules = vec![node(
             "parameters",
             0,

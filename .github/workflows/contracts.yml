@@ -108,6 +108,8 @@ jobs:
           python -B contracts/featurelaag1/multi-body/oracle.py --selftest
           python -B contracts/featurelaag1/multi-body/run.py "$env:RUNNER_TEMP/multi-body.json" --ci-smoke --observer "$release/examples/opus-multi-body.exe" @checkArgs
           python -B contracts/featurelaag1/multi-body/run.py "$env:RUNNER_TEMP/multi-body.json" --ci-smoke --replay @checkArgs
+          python -B contracts/featurelaag1/combine-doc/run.py "$env:RUNNER_TEMP/combine-doc.json" --ci --observer "$release/examples/opus-combine-doc.exe"
+          python -B contracts/featurelaag1/combine-doc/run.py "$env:RUNNER_TEMP/combine-doc.json" --ci --replay
           python -B contracts/worker_acceptance.py "$env:RUNNER_TEMP/worker-acceptance" --target $release --worker $kernelWorker
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" @checkArgs
           python -B bench/m52_mutations.py "$env:RUNNER_TEMP/mutations.json" --replay
@@ -141,6 +143,7 @@ jobs:
             ${{ runner.temp }}/face-hole.json
             ${{ runner.temp }}/multi-edge.json
             ${{ runner.temp }}/multi-body.json
+            ${{ runner.temp }}/combine-doc.json
             ${{ runner.temp }}/worker-acceptance/
             ${{ runner.temp }}/geometry/
   asan:

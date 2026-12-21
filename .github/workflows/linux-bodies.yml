@@ -5,6 +5,8 @@ on:
       - '.github/workflows/linux-bodies.yml'
       - 'product/**'
       - 'contracts/featurelaag1/multi-body/**'
+      - 'contracts/featurelaag1/combine-doc/**'
+      - 'bench/audit/criteria/m55-combine-doc.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,6 +65,7 @@ jobs:
           git rev-parse HEAD HEAD:product HEAD:contracts
           timeout 180s cargo build --manifest-path product/Cargo.toml --release --locked --workspace --lib
           timeout 180s cargo build --manifest-path product/Cargo.toml --release --locked --bin opus-kernel-worker --example opus-multi-body
+          timeout 180s cargo build --manifest-path product/Cargo.toml --release --locked --example opus-combine-doc
           ldd product/target/release/opus-kernel-worker
       - name: Herhaal de Linux-contracten
         run: |
@@ -70,6 +73,11 @@ jobs:
           timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-occt-sys --lib combine_tests
           timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-kernel --lib restores_unexported_history
           timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-features --test bodies
+          timeout 180s cargo test --manifest-path product/Cargo.toml --release --locked -p opus-cli --test legacy_document --test combine_document -- --test-threads=1
+          c=contracts/featurelaag1/combine-doc
+          r="$RUNNER_TEMP/combine-doc.json"
+          timeout 180s python -B "$c/run.py" "$r" --ci --observer product/target/release/examples/opus-combine-doc
+          timeout 180s python -B "$c/run.py" "$r" --ci --replay
           c=contracts/featurelaag1/multi-body
           r="$RUNNER_TEMP/multi-body.json"
           python -B "$c/oracle.py" --selftest
@@ -83,5 +91,7 @@ jobs:
         if: always()
         with:
           name: opus-multi-body-linux
-          path: ${{ runner.temp }}/multi-body*.json
+          path: |
+            ${{ runner.temp }}/multi-body*.json
+            ${{ runner.temp }}/combine-doc.json
           if-no-files-found: warn

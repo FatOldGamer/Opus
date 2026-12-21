@@ -128,6 +128,7 @@ fn rejects_broken_profile_mappings() {
 }
 
 /// Opaque body used by the two OCCT routes.
+#[derive(Clone)]
 pub struct Body(Shape, Table);
 
 /// Indices are only valid on this body. Persist the pinned inputs, never the preview.

@@ -37,7 +37,7 @@ fn end(h: &History, pin: &RefId, center: [f64; 3], normal: [f64; 3]) {
 fn registered_root_reopens_with_expressions_and_follows_both_edits() {
     let mut doc = fixture();
     let part: Part = serde_json::from_value(doc.clone()).unwrap();
-    let mut renamed = part.steps().unwrap();
+    let mut renamed = part.steps().unwrap().into_linear().unwrap();
     renamed[0].0 = "other".to_string();
     assert!(matches!(build(&Occt,renamed,None),Err(e) if e.to_string()=="feature.source_mismatch"));
     let first = solve(&doc, None).unwrap();
