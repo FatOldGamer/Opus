@@ -41,6 +41,14 @@ impl Providers {
             (draft_descriptor(), draft as Handler),
             (offset_descriptor(), offset as Handler),
             (face_hole_descriptor(), face_hole as Handler),
+            (
+                edge_descriptor("opus.fillet", &["radius"]),
+                finish_edges as Handler,
+            ),
+            (
+                edge_descriptor("opus.chamfer", &["distance", "second"]),
+                finish_edges as Handler,
+            ),
         ])
     }
 
@@ -66,6 +74,31 @@ impl Providers {
             .copied()
             .ok_or(Error::InvalidArgument)
     }
+}
+
+fn edge_descriptor(name: &str, sizes: &[&str]) -> Descriptor {
+    use crate::registry::{Lineage, Unit};
+    Descriptor {
+        name: name.into(),
+        version: 1,
+        ports: sizes.iter().map(|&s| (s.into(), Unit::Length)).collect(),
+        lineage: Some(Lineage::Edges),
+    }
+}
+
+fn finish_edges(parent: Option<&Shape>, args: &Value, _local: bool) -> Result<Shape, Error> {
+    let rows = crate::registry::EdgeMembers::from_args(args).ok_or(Error::InvalidArgument)?;
+    let first = args["radius"]
+        .as_f64()
+        .or_else(|| args["distance"].as_f64())
+        .ok_or(Error::InvalidArgument)?;
+    parent.ok_or(Error::InvalidArgument)?.finish_edges(
+        &rows.edges,
+        &rows.supports,
+        &rows.groups,
+        first,
+        args["second"].as_f64(),
+    )
 }
 
 fn face_hole_descriptor() -> Descriptor {

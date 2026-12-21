@@ -50,6 +50,13 @@ int opus_localized_cut(const OpusShape *body);
 int opus_distinct(const OpusShape *a, const OpusShape *b);
 int opus_edge_finish(const OpusShape *body, double size, int chamfer, size_t index,
                      size_t orientation, OpusShape **out);
+/* One operation for all edge fragments. Equal distances need no first face
+   ([0,0]); for a fillet, first is the radius and second is zero. Groups are
+   zero-based source selections. Status 4 identifies a bad edge, 5 a group
+   spanning solids. Both set failed to a zero-based position in edges. */
+int opus_finish_edges(const OpusShape *base, const size_t (*edges)[2], size_t count,
+                      const size_t (*supports)[2], const size_t *groups, double first,
+                      double second, int chamfer, uint32_t *failed, OpusShape **out);
 int opus_measure(const OpusShape *body, OpusMeasure *out, OpusBytes *cylinders);
 /* Split route for budgeted callers. Properties alone never certify validity. */
 int opus_properties(const OpusShape *body, OpusMeasure *out, OpusBytes *cylinders);

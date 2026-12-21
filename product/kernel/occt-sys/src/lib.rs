@@ -31,6 +31,8 @@ impl Drop for NativeBytes {
 pub enum Error {
     InvalidArgument,
     CopyFailed(u32),
+    EdgeFailed(u32),
+    EdgeAmbiguous(u32),
     KernelFailure,
     AllocationFailure,
 }

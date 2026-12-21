@@ -172,6 +172,18 @@ unsafe extern "C" {
         orientation: usize,
         out: *mut *mut c_void,
     ) -> i32;
+    fn opus_finish_edges(
+        body: *const c_void,
+        edges: *const Member,
+        count: usize,
+        supports: *const Member,
+        groups: *const usize,
+        first: f64,
+        second: f64,
+        chamfer: i32,
+        failed: *mut u32,
+        out: *mut *mut c_void,
+    ) -> i32;
     fn opus_serialize(body: *const c_void, out: *mut Bytes) -> i32;
     fn opus_properties(body: *const c_void, out: *mut Metrics, cylinders: *mut Bytes) -> i32;
     fn opus_max_validation_threads() -> i32;
@@ -545,6 +557,50 @@ impl Shape {
             )
         })
     }
+    /// One native builder for all fragments. A missing second size denotes
+    /// a fillet. The support at each position belongs to the first distance.
+    pub fn finish_edges(
+        &self,
+        edges: &[Member],
+        supports: &[Member],
+        groups: &[usize],
+        first: f64,
+        second: Option<f64>,
+    ) -> Result<Self, Error> {
+        let n = edges.len();
+        if !(1..=256).contains(&n) || supports.len() != n || groups.len() != n {
+            return Err(Error::InvalidArgument);
+        }
+        let mut failed = u32::MAX;
+        let mut out = ptr::null_mut();
+        // SAFETY: all three slices contain exactly n entries and the source
+        // and output slots live through this synchronous call. Only a complete
+        // result transfers ownership of a shape.
+        let code = unsafe {
+            opus_finish_edges(
+                self.0.as_ptr(),
+                edges.as_ptr(),
+                n,
+                supports.as_ptr(),
+                groups.as_ptr(),
+                first,
+                second.unwrap_or(0.),
+                second.is_some().into(),
+                &mut failed,
+                &mut out,
+            )
+        };
+        if (failed as usize) < n {
+            match code {
+                4 => return Err(Error::EdgeFailed(failed)),
+                5 => return Err(Error::EdgeAmbiguous(failed)),
+                _ => {}
+            }
+        }
+        status(code)?;
+        NonNull::new(out).map(Shape).ok_or(Error::KernelFailure)
+    }
+
     pub fn finish(&self, size: f64, chamfer: bool, member: Member) -> Result<Self, Error> {
         // SAFETY: the native operation copies the input and transfers a fresh result.
         shape(|out| unsafe {

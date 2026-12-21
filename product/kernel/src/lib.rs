@@ -3,6 +3,8 @@
 //! and explicitly frozen snapshots cross owner boundaries.
 pub mod budget;
 mod delta;
+mod edges;
+pub use edges::{EdgePreview, EdgeTransition};
 pub mod registry;
 mod remote;
 pub mod supervision;
@@ -16,6 +18,7 @@ pub enum KernelError {
     InvalidDimensions,
     Refused(Box<registry::Refusal>),
     CopyFailed(u32),
+    EdgeFailed(u32),
     OperationFailed,
     AllocationFailed,
     BudgetBusy,
@@ -679,6 +682,8 @@ impl KernelError {
             opus_occt_sys::Error::InvalidArgument => Self::InvalidDimensions,
             opus_occt_sys::Error::KernelFailure => Self::OperationFailed,
             opus_occt_sys::Error::CopyFailed(i) => Self::CopyFailed(i),
+            opus_occt_sys::Error::EdgeFailed(i) => Self::EdgeFailed(i),
+            opus_occt_sys::Error::EdgeAmbiguous(_) => Self::Reference(Status::Ambiguous),
             opus_occt_sys::Error::AllocationFailure => Self::AllocationFailed,
         }
     }
@@ -815,6 +820,10 @@ impl Kernel for Occt {
                 // A worker replay retains the same parent recipe and local indices.
                 let mut args = req.args().clone();
                 let mut openings = Vec::new();
+                let edges = req
+                    .edges()
+                    .map(|selected| body()?.resolve_edges(req, selected, &mut args))
+                    .transpose()?;
                 if let Some(selected) = req.bores() {
                     let face = body()?
                         .1
@@ -837,6 +846,9 @@ impl Kernel for Occt {
                 }
                 let shape =
                     Shape::registered(parent.map(|b| &b.0), req, args).map_err(|error| {
+                        if let Some(rows) = &edges {
+                            return rows.failure(req, error);
+                        }
                         if (!openings.is_empty()
                             || req.selection().is_some()
                             || req.bores().is_some()
@@ -891,6 +903,12 @@ impl Kernel for Occt {
                         origin(),
                         req.bores().ok_or(KernelError::WorkerProtocol)?,
                         req.args()["through"].as_f64() == Some(1.),
+                    ),
+                    Some(registry::Lineage::Edges) => body()?.finished_edges(
+                        shape,
+                        origin(),
+                        req.edges().ok_or(KernelError::WorkerProtocol)?,
+                        edges.as_ref().ok_or(KernelError::WorkerProtocol)?,
                     ),
                     Some(registry::Lineage::Draft) => body()?.deformed(shape),
                     Some(registry::Lineage::Offset) => {

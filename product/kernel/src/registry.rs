@@ -65,6 +65,8 @@ pub enum Lineage {
     Offset,
     /// One pinned support, one wall and an optional floor per named centre.
     Bores,
+    /// One transition and two contact edges for every selected edge fragment.
+    Edges,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +85,75 @@ pub struct FaceSelection {
 pub struct BoreSelection {
     pub support: RefId,
     pub centres: Vec<(String, [f64; 3])>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeSelection {
+    pub edges: Vec<RefId>,
+    /// Empty for a radius or a symmetric cut without an explicit first side.
+    /// Otherwise one pinned face per selection, even when two faces coincide.
+    pub supports: Vec<RefId>,
+}
+
+/// Flat worker input. Groups preserve the original selection boundaries
+/// without sending document identities or reference history to the worker.
+#[derive(Default, Deserialize)]
+pub(crate) struct EdgeMembers {
+    pub edges: Vec<opus_references::Member>,
+    pub supports: Vec<opus_references::Member>,
+    pub groups: Vec<usize>,
+}
+
+impl EdgeMembers {
+    pub fn from_args(args: &Value) -> Option<Self> {
+        let rows: Self = serde_json::from_value(args.clone()).ok()?;
+        let n = rows.edges.len();
+        if !(1..=256).contains(&n)
+            || rows.groups.len() != n
+            || rows.supports.len() != n
+            || rows.groups[0] != 0
+        {
+            return None;
+        }
+        let sided = rows.supports[0] != [0, 0];
+        let valid = |[i, o]: [usize; 2]| i > 0 && o <= 1;
+        let mut seen = std::collections::BTreeSet::new();
+        for i in 0..n {
+            let support = rows.supports[i];
+            if !valid(rows.edges[i])
+                || !seen.insert(rows.edges[i][0])
+                || (if sided {
+                    !valid(support)
+                } else {
+                    support != [0, 0]
+                })
+            {
+                return None;
+            }
+            if i > 0 {
+                let prev = rows.groups[i - 1];
+                if rows.groups[i] == prev {
+                    if rows.supports[i - 1] != support {
+                        return None;
+                    }
+                } else if rows.groups[i] != prev + 1 {
+                    return None;
+                }
+            }
+        }
+        if let Some(radius) = args.get("radius") {
+            if sided || radius.as_f64()? <= 0. {
+                return None;
+            }
+        } else {
+            let a = args["distance"].as_f64()?;
+            let b = args["second"].as_f64()?;
+            if a <= 0. || b <= 0. || (a != b && !sided) {
+                return None;
+            }
+        }
+        Some(rows)
+    }
 }
 
 fn centres(v: &Value) -> bool {
@@ -132,6 +203,7 @@ enum StructuredInput<'a> {
     Openings(Vec<RefId>),
     Faces(FaceSelection),
     Bores(BoreSelection),
+    Edges(EdgeSelection),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -290,6 +362,12 @@ impl Descriptor {
                 Some(Lineage::Sections) if sections_values(&args["sections"]) => 1,
                 Some(Lineage::Openings) if members(&args["openings"]) => 1,
                 Some(Lineage::Draft) if members(&args["faces"]) && member(&args["neutral"]) => 2,
+                Some(Lineage::Edges) => {
+                    if EdgeMembers::from_args(args).is_none() {
+                        return false;
+                    }
+                    3
+                }
                 Some(Lineage::Bores) => {
                     if !member(&args["support"])
                         || !centres(&args["centres"])
@@ -357,6 +435,7 @@ pub struct Invocation {
     openings: Vec<RefId>,
     selection: Option<Arc<FaceSelection>>,
     bores: Option<Arc<BoreSelection>>,
+    edges: Option<Arc<EdgeSelection>>,
     args: Value,
 }
 
@@ -369,6 +448,35 @@ pub struct Refusal {
 
 impl Refusal {
     pub fn message_nl(&self) -> String {
+        if matches!(
+            self.code.as_str(),
+            "feature.fillet.refused" | "feature.chamfer.refused"
+        ) {
+            let p = &self.parameters;
+            let mm = |key: &str| p[key].as_f64().map(|n| n.to_string().replace('.', ","));
+            let operation = if let Some(radius) = mm("radius_mm") {
+                format!("Afronden met straal {radius} mm")
+            } else if let (Some(a), Some(b)) = (mm("distance_mm"), mm("second_mm")) {
+                format!("Afschuinen met afstanden {a} mm en {b} mm")
+            } else {
+                "De randbewerking".into()
+            };
+            let edges = p["failed_edge"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    p["edges"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                });
+            return format!(
+                "{operation} is niet gelukt bij {edges}. Controleer de maat en de aangrenzende vlakken. Het model is ongewijzigd."
+            );
+        }
         if self.code == "feature.face-hole.refused"
             && let Some(number) = self.parameters["diameter_mm"].as_f64()
         {
@@ -440,12 +548,40 @@ impl Invocation {
         self.bores.as_deref()
     }
 
+    pub fn edges(&self) -> Option<&EdgeSelection> {
+        self.edges.as_deref()
+    }
+
     pub(crate) fn refused(&self) -> KernelError {
+        self.refusal(None)
+    }
+
+    pub(crate) fn refused_edge(&self, group: usize, fragment: usize) -> KernelError {
+        self.refusal(Some((group, fragment)))
+    }
+
+    fn refusal(&self, failure: Option<(usize, usize)>) -> KernelError {
         let name = self.name().strip_prefix("opus.").unwrap_or(self.name());
         KernelError::Refused(Box::new(Refusal {
             code: format!("feature.{name}.refused"),
             feature_id: self.feature.clone(),
-            parameters: if let Some(selected) = self.selection() {
+            parameters: if let Some(selected) = self.edges() {
+                let mut p = serde_json::json!({
+                    "edges":selected.edges.iter().map(RefId::name).collect::<Vec<_>>(),
+                    "supports":selected.supports.iter().map(RefId::name).collect::<Vec<_>>(),
+                });
+                if let Some(radius) = self.args.get("radius") {
+                    p["radius_mm"] = radius.clone();
+                } else {
+                    p["distance_mm"] = self.args["distance"].clone();
+                    p["second_mm"] = self.args["second"].clone();
+                }
+                if let Some((group, fragment)) = failure {
+                    p["failed_edge"] = Value::from(selected.edges[group].name());
+                    p["fragment"] = Value::from(fragment);
+                }
+                p
+            } else if let Some(selected) = self.selection() {
                 let (key, support) = match &selected.neutral {
                     Neutral::Edge(id) => ("neutral_edge", id),
                     Neutral::Plane(id) => ("neutral_plane", id),
@@ -488,6 +624,7 @@ impl Invocation {
             || !self.openings.is_empty()
             || self.selection.is_some()
             || self.bores.is_some()
+            || self.edges.is_some()
             || self.descriptor().lineage == Some(Lineage::Offset))
         .then_some(self.feature.as_str())
     }
@@ -550,6 +687,12 @@ impl Registry {
                     || descriptor.ports.get("diameter") != Some(&Unit::Length)
                     || descriptor.ports.get("depth") != Some(&Unit::Length)
                     || descriptor.ports.get("through") != Some(&Unit::Scalar)))
+            || (descriptor.lineage == Some(Lineage::Edges)
+                && !(descriptor.ports.len() == 1
+                    && descriptor.ports.get("radius") == Some(&Unit::Length)
+                    || descriptor.ports.len() == 2
+                        && descriptor.ports.get("distance") == Some(&Unit::Length)
+                        && descriptor.ports.get("second") == Some(&Unit::Length)))
             || (descriptor.lineage == Some(Lineage::Draft)
                 && (["faces", "neutral", "neutral_plane", "neutral_edge"]
                     .iter()
@@ -684,6 +827,30 @@ impl Registry {
         )
     }
 
+    pub fn bind_edges(
+        &self,
+        feature: &str,
+        name: &str,
+        version: u32,
+        mut values: BTreeMap<String, f64>,
+        selection: EdgeSelection,
+    ) -> Result<Operation, RegistryError> {
+        let schema = self.descriptor(name, version)?;
+        if schema.lineage == Some(Lineage::Edges)
+            && schema.ports.contains_key("second")
+            && let Some(&first) = values.get("distance")
+        {
+            values.entry("second".into()).or_insert(first);
+        }
+        self.bind_structured(
+            feature,
+            name,
+            version,
+            values,
+            Some(StructuredInput::Edges(selection)),
+        )
+    }
+
     pub fn bind_openings(
         &self,
         feature: &str,
@@ -737,7 +904,27 @@ impl Registry {
         let mut openings = Vec::new();
         let mut selection = None;
         let mut bores = None;
+        let mut edges = None;
         let source = match (route.descriptor.lineage, input) {
+            (Some(Lineage::Edges), Some(StructuredInput::Edges(s))) => {
+                if !(1..=256).contains(&s.edges.len()) {
+                    return Err(RegistryError::InvalidDescriptor("edges".into()));
+                }
+                if !s.supports.is_empty()
+                    && (s.supports.len() != s.edges.len() || args.get("radius").is_some())
+                {
+                    return Err(RegistryError::InvalidDescriptor("supports".into()));
+                }
+                if s.supports.is_empty() && args["distance"] != args["second"] {
+                    return Err(RegistryError::MissingPort("supports".into()));
+                }
+                edges = Some(Arc::new(s));
+                None
+            }
+            (Some(Lineage::Edges), None) => return Err(RegistryError::MissingPort("edges".into())),
+            (_, Some(StructuredInput::Edges(_))) => {
+                return Err(RegistryError::UnknownPort("edges".into()));
+            }
             (Some(Lineage::Bores), Some(StructuredInput::Bores(s))) => {
                 let mut ids = std::collections::BTreeSet::new();
                 if !(1..=256).contains(&s.centres.len())
@@ -838,6 +1025,7 @@ impl Registry {
             openings,
             selection,
             bores,
+            edges,
             args,
         }))
     }

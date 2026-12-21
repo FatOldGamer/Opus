@@ -104,6 +104,7 @@ void bytes(const void *src, size_t count, OpusBytes *out) {
 #include "offset.hxx"
 #include "volume.hxx"
 #include "face_hole.hxx"
+#include "finish_edges.hxx"
 
 static int sweep_in(const OpusPoint *p, size_t n, double amount, int revolve, const double *frame,
                     OpusShape **out) {

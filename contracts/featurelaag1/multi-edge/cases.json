@@ -1,0 +1,105 @@
+{
+  "block_mm": [40, 24, 10],
+  "notch_diameter_mm": 8,
+  "command": "finish",
+  "cases": {
+    "fillet-one": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null,
+      "edges": [{"edge":"top:A→B","support":null}]
+    },
+    "fillet-pair": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "fillet-reordered": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null, "prior": "fillet-pair",
+      "edges": [{"edge":"top:C→D","support":null}, {"edge":"top:A→B","support":null}]
+    },
+    "fillet-resized": {
+      "kind": "fillet", "first_mm": 3, "second_mm": null, "prior": "fillet-reordered",
+      "edges": [{"edge":"top:C→D","support":null}, {"edge":"top:A→B","support":null}]
+    },
+    "fillet-four": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null,
+      "edges": [
+        {"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null},
+        {"edge":"bottom:A→B","support":null}, {"edge":"bottom:C→D","support":null}
+      ]
+    },
+    "fillet-corner": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:D→A","support":null}]
+    },
+    "fillet-notch": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null, "prior": "fillet-pair", "notch": true,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "chamfer-one": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null,
+      "edges": [{"edge":"top:A→B","support":null}]
+    },
+    "chamfer-pair": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "chamfer-reordered": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null, "prior": "chamfer-pair",
+      "edges": [{"edge":"top:C→D","support":null}, {"edge":"top:A→B","support":null}]
+    },
+    "chamfer-resized": {
+      "kind": "chamfer", "first_mm": 3, "second_mm": null, "prior": "chamfer-reordered",
+      "edges": [{"edge":"top:C→D","support":null}, {"edge":"top:A→B","support":null}]
+    },
+    "chamfer-four": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null,
+      "edges": [
+        {"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null},
+        {"edge":"bottom:A→B","support":null}, {"edge":"bottom:C→D","support":null}
+      ]
+    },
+    "chamfer-corner": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:D→A","support":null}]
+    },
+    "chamfer-notch": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null, "prior": "chamfer-pair", "notch": true,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "chamfer-from-cap": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": 3,
+      "edges": [{"edge":"top:A→B","support":"top"}, {"edge":"top:C→D","support":"top"}]
+    },
+    "chamfer-from-wall": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": 3, "prior": "chamfer-from-cap",
+      "edges": [{"edge":"top:A→B","support":"swept:A→B"}, {"edge":"top:C→D","support":"swept:C→D"}]
+    },
+    "reject-fillet-size": {
+      "kind": "fillet", "first_mm": 50, "second_mm": null, "prior": "fillet-pair",
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "reject-fillet-origin": {
+      "kind": "fillet", "first_mm": 2, "second_mm": null, "prior": "fillet-pair", "replaced": true,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "reject-fillet-zero": {
+      "kind": "fillet", "first_mm": 0, "second_mm": null, "prior": "fillet-pair",
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "reject-chamfer-size": {
+      "kind": "chamfer", "first_mm": 50, "second_mm": null, "prior": "chamfer-pair",
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "reject-chamfer-origin": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": null, "prior": "chamfer-pair", "replaced": true,
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "reject-chamfer-zero": {
+      "kind": "chamfer", "first_mm": 0, "second_mm": null, "prior": "chamfer-pair",
+      "edges": [{"edge":"top:A→B","support":null}, {"edge":"top:C→D","support":null}]
+    },
+    "reject-chamfer-support": {
+      "kind": "chamfer", "first_mm": 2, "second_mm": 3, "prior": "chamfer-from-cap",
+      "edges": [{"edge":"top:A→B","support":"top"}, {"edge":"top:C→D","support":"swept:A→B"}]
+    }
+  }
+}

@@ -36,6 +36,7 @@ pub enum Primitive {
     Revolve,
     Profile,
     FaceHole,
+    EdgeFinish,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +49,7 @@ pub enum Role {
     CapTop,
     BoreWall,
     BoreFloor,
+    Transition,
 }
 
 impl Role {
@@ -123,6 +125,12 @@ impl From<&str> for RefId {
     }
 }
 impl RefId {
+    /// One source edge, including all its proven fragments. The face name
+    /// contains no selection ordinal, transient member or dimensional input.
+    pub fn transition(feature: &str, edge: &str) -> Self {
+        Self::from(format!("transition:{}:{feature}:{edge}", feature.len()).as_str())
+    }
+
     /// The length prefix separates arbitrary UTF-8 feature and centre IDs.
     /// Neither ordering nor the position of the tool occurs in this name.
     pub fn bore_wall(feature: &str, centre: &str) -> Self {
@@ -201,6 +209,38 @@ impl RefId {
             }),
             _ => Err(status),
         }
+    }
+
+    fn fragments<'a>(&self, ports: &'a NamedPorts) -> Result<&'a NamedPort, Status> {
+        let p = ports.get(&self.name).ok_or(Status::Missing)?;
+        if p.indices.is_empty() || p.status == Status::Missing {
+            return Err(Status::Missing);
+        }
+        let [source] = p.provenance.as_slice() else {
+            return Err(Status::Ambiguous);
+        };
+        if p.status == Status::ProvenanceChanged
+            || self
+                .expected
+                .as_ref()
+                .is_some_and(|expected| expected != source)
+        {
+            return Err(Status::ProvenanceChanged);
+        }
+        if !source.role.is_edge() {
+            return Err(Status::Missing);
+        }
+        Ok(p)
+    }
+
+    /// Pin the single origin of an entire edge selection. The builder still
+    /// has to prove that all these fragments belong to the same solid.
+    pub fn pin_fragments(&self, ports: &NamedPorts) -> Result<Self, Status> {
+        let p = self.fragments(ports)?;
+        Ok(Self {
+            name: self.name.clone(),
+            expected: Some(p.provenance[0].clone()),
+        })
     }
 
     /// Candidates remain available to diagnostics, even when execution is blocked.

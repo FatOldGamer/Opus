@@ -37,7 +37,10 @@ impl From<Error> for Fault {
         match e {
             Error::InvalidArgument => Self::Invalid,
             // Plan v1 does not accept registered operations.
-            Error::KernelFailure | Error::CopyFailed(_) => Self::Failed,
+            Error::KernelFailure
+            | Error::CopyFailed(_)
+            | Error::EdgeFailed(_)
+            | Error::EdgeAmbiguous(_) => Self::Failed,
             Error::AllocationFailure => Self::Allocation,
         }
     }

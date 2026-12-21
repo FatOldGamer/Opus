@@ -243,8 +243,6 @@ enum Task {
 }
 
 impl Task {
-    // Delta v1 encodes only parent history. A bore also returns generated
-    // pairs in tool order. Transport its full topology, including on replay.
     fn bore_count(&self) -> Option<usize> {
         match self {
             Self::Registered(_, schema, args, _)
@@ -256,8 +254,12 @@ impl Task {
         }
     }
 
+    // Delta v1 encodes only parent history. Bores and edge treatments also
+    // carry pairs in tool/fragment order, including on recipe replay.
     fn derived_shape(&self) -> bool {
-        self.bore_count().is_none()
+        use crate::registry::Lineage;
+        !matches!(self, Self::Registered(_, schema, _, _)
+            if matches!(schema.lineage, Some(Lineage::Bores | Lineage::Edges)))
             && matches!(
                 self,
                 Self::Cut(..)
@@ -313,6 +315,8 @@ enum Answer {
     Bytes,
     Invalid,
     CopyFailed(u32),
+    EdgeFailed(u32),
+    EdgeAmbiguous(u32),
     Failed,
     Allocation,
     // BENCH_ANSWER
@@ -391,6 +395,13 @@ fn compatible(task: &Task, reply: &Answer, image: bool, topo: bool) -> bool {
                 && schema.lineage == Some(crate::registry::Lineage::Pattern)
                 && crate::registry::position_count(args)
                     .is_some_and(|n| (1..n).contains(&(*i as usize)))
+        }
+        (T::Registered(_, schema, args, _), A::EdgeFailed(i) | A::EdgeAmbiguous(i)) => {
+            empty
+                && schema.lineage == Some(crate::registry::Lineage::Edges)
+                && args["edges"]
+                    .as_array()
+                    .is_some_and(|edges| (*i as usize) < edges.len())
         }
         (T::Box(_) | T::Brep, A::Bytes) => image && !topo,
         (T::Snapshot, A::Snapshot(exact)) => *exact == image && !topo,
@@ -720,6 +731,8 @@ fn dispatch(
     match reply.result {
         Answer::Invalid => Err(KernelError::InvalidDimensions),
         Answer::CopyFailed(i) => Err(KernelError::CopyFailed(i)),
+        Answer::EdgeFailed(i) => Err(KernelError::EdgeFailed(i)),
+        Answer::EdgeAmbiguous(_) => Err(KernelError::Reference(crate::Status::Ambiguous)),
         Answer::Failed => Err(KernelError::OperationFailed),
         Answer::Allocation => Err(KernelError::AllocationFailed),
         _ => Ok((node, reply)),
@@ -797,6 +810,15 @@ impl Shape {
     }
     pub fn topology(&self) -> Result<&Topology, KernelError> {
         self.topology.as_deref().ok_or(KernelError::WorkerProtocol)
+    }
+    pub fn edge_sources(&self) -> Result<Vec<Member>, KernelError> {
+        if let Task::Registered(_, schema, args, _) = &self.node.task
+            && schema.lineage == Some(crate::registry::Lineage::Edges)
+        {
+            return serde_json::from_value(args["edges"].clone())
+                .map_err(|_| KernelError::WorkerProtocol);
+        }
+        Err(KernelError::InvalidDimensions)
     }
     pub fn sweep(p: &[[f64; 2]], a: f64, r: bool) -> Result<Self, KernelError> {
         Self::build(None, Task::Sweep(p.into(), a, r))
@@ -1126,6 +1148,8 @@ pub fn serve() -> io::Result<()> {
             Err(Error::AllocationFailure) => Answer::Allocation,
             Err(Error::InvalidArgument) => Answer::Invalid,
             Err(Error::CopyFailed(i)) => Answer::CopyFailed(i),
+            Err(Error::EdgeFailed(i)) => Answer::EdgeFailed(i),
+            Err(Error::EdgeAmbiguous(i)) => Answer::EdgeAmbiguous(i),
             Err(Error::KernelFailure) => Answer::Failed,
         };
         write(&mut w, &serde_json::to_vec(&(seq, &out.result))?)?;
@@ -1242,6 +1266,65 @@ fn loss_of_live_worker_preserves_snapshot_and_provenance() {
     assert_eq!(Occt.serialize(&replayed).unwrap(), proof.0);
     assert_eq!(replayed.ports().unwrap(), proof.1);
     assert_eq!(Occt.serialize(&restored).unwrap(), bytes);
+    {
+        use crate::{RefId, Status, registry::EdgeSelection};
+        let mut plate = Occt
+            .apply(
+                None,
+                &Operation::Extrude {
+                    profile: vec![[0., 0.], [40., 0.], [40., 24.], [0., 24.]],
+                    height: 10.,
+                    entities: ["A", "B", "C", "D"].map(str::to_string).to_vec(),
+                },
+            )
+            .unwrap();
+        plate.identify_source("plate");
+        let front = plate.pin(&RefId::from("top:A→B")).unwrap();
+        let back = plate.pin(&RefId::from("top:C→D")).unwrap();
+        let split = Occt
+            .apply(Some(&plate), &Operation::Bisect { x: 20. })
+            .unwrap();
+        let unchanged = Occt.serialize(&split).unwrap();
+        assert_eq!(front.resolve(&split.ports().unwrap()).indices.len(), 2);
+        for (name, port) in [("opus.fillet", "radius"), ("opus.chamfer", "distance")] {
+            let op = crate::registry::available()
+                .unwrap()
+                .bind_edges(
+                    "group",
+                    name,
+                    1,
+                    [(port.into(), 2.)].into(),
+                    EdgeSelection {
+                        edges: vec![front.clone(), back.clone()],
+                        supports: vec![],
+                    },
+                )
+                .unwrap();
+            assert!(matches!(
+                Occt.apply(Some(&split), &op),
+                Err(KernelError::Reference(Status::Ambiguous))
+            ));
+            assert_eq!(Occt.serialize(&split).unwrap(), unchanged);
+            let finished = Occt.apply(Some(&plate), &op).unwrap();
+            let snapshot = finished.freeze().unwrap();
+            let proof = (
+                Occt.serialize(&finished).unwrap(),
+                finished.ports().unwrap(),
+                finished.edge_transitions().unwrap(),
+            );
+            assert_eq!(proof.2.len(), 2);
+            KILL_ON_SEND.set(true);
+            assert!(matches!(
+                Occt.serialize(&finished),
+                Err(KernelError::WorkerExited(_))
+            ));
+            drop(finished);
+            let recovered = Body::thaw(&snapshot).unwrap();
+            assert_eq!(Occt.serialize(&recovered).unwrap(), proof.0);
+            assert_eq!(recovered.ports().unwrap(), proof.1);
+            assert_eq!(recovered.edge_transitions().unwrap(), proof.2);
+        }
+    }
     let grow = crate::registry::available()
         .unwrap()
         .bind_feature(
@@ -1672,6 +1755,48 @@ fn topology_codec_never_narrows_or_accepts_truncation() {
     }
     assert!(unpack(&[7]).is_err());
     assert!(unpack(&pack(vec![42])).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn edge_failures_are_bound_to_actual_fragments_and_have_no_result() {
+    let descriptor = Capabilities::local()
+        .extensions
+        .into_iter()
+        .find(|d| d.name == "opus.chamfer")
+        .unwrap();
+    let args = serde_json::json!({
+        "distance":2,"second":3,"edges":[[42,0],[7,1],[9,0]],
+        "supports":[[1,1],[1,1],[2,0]],"groups":[0,0,1]
+    });
+    for (field, invalid) in [
+        ("groups", serde_json::json!([0, 2, 2])),
+        ("groups", serde_json::json!([0, 1, 0])),
+        ("groups", serde_json::json!([0, 0, 0])),
+        ("supports", serde_json::json!([[0, 0], [0, 0], [0, 0]])),
+        ("edges", serde_json::json!([[42, 0], [42, 1], [9, 0]])),
+        ("edges", serde_json::json!([[42, 0], [7, 0]])),
+        ("second", serde_json::json!(0)),
+    ] {
+        let mut bad = args.clone();
+        bad[field] = invalid;
+        assert!(!descriptor.accepts(&bad), "{bad}");
+    }
+    let task = Task::Registered(OWNER.into(), descriptor, args, false);
+    assert!(task.finite());
+    assert!(!task.derived_shape());
+    for reply in [
+        Answer::EdgeFailed(0),
+        Answer::EdgeAmbiguous(1),
+        Answer::EdgeFailed(2),
+    ] {
+        assert!(compatible(&task, &reply, false, false));
+        assert!(!compatible(&task, &reply, true, false));
+        assert!(!compatible(&task, &reply, false, true));
+        assert!(!compatible(&Task::Brep, &reply, false, false));
+    }
+    assert!(!compatible(&task, &Answer::EdgeFailed(3), false, false));
+    assert!(!compatible(&task, &Answer::EdgeAmbiguous(3), false, false));
 }
 
 #[cfg(test)]

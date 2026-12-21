@@ -87,6 +87,8 @@ struct Feature {
     path: Option<Vec<Vec<[Expression; 3]>>>,
     sections: Option<Vec<Section>>,
     open_faces: Option<Vec<RefId>>,
+    edges: Option<Vec<RefId>>,
+    supports: Option<Vec<RefId>>,
     faces: Option<Vec<RefId>>,
     neutral_edge: Option<RefId>,
     neutral_plane: Option<RefId>,
@@ -206,6 +208,7 @@ impl Part {
             let has_selection =
                 f.faces.is_some() || f.neutral_edge.is_some() || f.neutral_plane.is_some();
             let has_centres = f.centres.is_some() || f.support.is_some();
+            let has_edges = f.edges.is_some() || f.supports.is_some();
             if f.kind.contains('.') {
                 if f.anchor.is_some() {
                     return Err("feature.unsupported_anchor".into());
@@ -234,6 +237,27 @@ impl Part {
                     if args.insert(port.clone(), value).is_some() {
                         return Err("feature.duplicate_port".into());
                     }
+                }
+                if has_edges {
+                    if has_centres
+                        || has_selection
+                        || f.open_faces.is_some()
+                        || f.path.is_some()
+                        || f.sections.is_some()
+                    {
+                        return Err("feature.conflicting_inputs".into());
+                    }
+                    let edges = f.edges.clone().ok_or("feature.missing_port edges")?;
+                    if f.supports.as_ref().is_some_and(|s| s.len() != edges.len()) {
+                        return Err("feature.invalid_supports".into());
+                    }
+                    let selected = registry::EdgeSelection {
+                        edges,
+                        supports: f.supports.clone().unwrap_or_default(),
+                    };
+                    let op = index.bind_edges(&f.id, &f.kind, version, args, selected)?;
+                    steps.push((f.id.clone(), op));
+                    continue;
                 }
                 if has_centres {
                     if has_selection
@@ -334,6 +358,9 @@ impl Part {
             }
             if f.path.is_some() {
                 return Err("feature.unknown_port path".into());
+            }
+            if has_edges {
+                return Err("feature.unknown_port edges".into());
             }
             if has_centres {
                 return Err("feature.unknown_port centres".into());
